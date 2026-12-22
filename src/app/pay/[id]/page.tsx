@@ -307,7 +307,7 @@ export default function CheckoutPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <InstaPayLogo variant="light" className="hidden h-7 sm:block" />
+            <InstaPayLogo variant="light" className="hidden sm:inline-flex" />
             <button
               type="button"
               onClick={() => setLang((prev) => (prev === "ar" ? "en" : "ar"))}
@@ -331,7 +331,7 @@ export default function CheckoutPage() {
                   <Sparkles className="h-3 w-3 text-orange-400" />
                   {t.orderSummary}
                 </span>
-                <InstaPayLogo variant="dark" className="h-6 sm:hidden" />
+                <InstaPayLogo variant="dark" className="sm:hidden" />
               </div>
 
               <h2 className="mt-5 text-xl font-extrabold tracking-tight">{session.title}</h2>
@@ -411,7 +411,7 @@ export default function CheckoutPage() {
                 className="inline-flex items-center gap-2 transition hover:text-white"
               >
                 <span>{t.securedBy}</span>
-                <NexoraLogo variant="dark" className="h-5" />
+                <NexoraLogo variant="dark" />
               </a>
               {session.status === "PENDING" && (
                 <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2.5 py-1 font-mono text-xs font-bold text-amber-300 ring-1 ring-amber-400/20">

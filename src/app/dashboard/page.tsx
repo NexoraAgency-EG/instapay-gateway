@@ -376,9 +376,9 @@ export default function DashboardPage() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-4">
             <Link href="/" className="flex items-center gap-2.5">
-              <InstaPayLogo variant="light" className="h-8" />
+              <InstaPayLogo variant="light" />
             </Link>
-            <div className="hidden h-6 w-px bg-slate-200 sm:block" />
+            <div className="hidden h-7 w-px bg-slate-200 sm:block" />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-sm font-extrabold text-slate-900">
@@ -388,11 +388,11 @@ export default function DashboardPage() {
                   {data.settings.verificationMode}
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-xs text-slate-500">
+              <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
                 <span className="font-mono text-[#5B2D82]">{data.settings.ipaAddress}</span>
                 <span className="hidden sm:inline">•</span>
-                <span className="hidden items-center gap-1 sm:inline-flex">
-                  by <NexoraLogo variant="light" className="h-4" />
+                <span className="hidden items-center gap-1.5 sm:inline-flex">
+                  by <NexoraLogo variant="light" />
                 </span>
               </div>
             </div>

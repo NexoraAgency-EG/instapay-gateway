@@ -22,16 +22,16 @@ export default function HomePage() {
 
       <header className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 border-b border-white/10 px-6 py-5">
         <div className="flex items-center gap-4">
-          <InstaPayLogo variant="dark" className="h-9" />
+          <InstaPayLogo variant="dark" />
           <span className="hidden text-slate-600 sm:inline">×</span>
           <a
             href="https://nexora-portal.com/"
             target="_blank"
             rel="noreferrer"
-            className="hidden items-center gap-2 rounded-xl bg-white/5 px-3 py-1.5 ring-1 ring-white/10 transition hover:bg-white/10 sm:inline-flex"
+            className="hidden items-center gap-2.5 rounded-xl bg-white/5 px-3.5 py-2 ring-1 ring-white/10 transition hover:bg-white/10 sm:inline-flex"
           >
             <span className="text-[11px] font-medium text-slate-400">Built by</span>
-            <NexoraLogo variant="dark" className="h-5" />
+            <NexoraLogo variant="dark" />
           </a>
         </div>
 

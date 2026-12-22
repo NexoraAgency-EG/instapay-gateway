@@ -1,7 +1,10 @@
 <div align="center">
-  <img src="./public/instapay-logo.svg" alt="InstaPay" height="52" />
+  <img src="./public/logos/instapay-dark.png" alt="InstaPay" height="58" />
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="./public/nexora-logo.svg" alt="Nexora Agency" height="52" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./public/logos/nexora-light.png" />
+    <img src="./public/logos/nexora-dark.png" alt="Nexora Agency" height="46" />
+  </picture>
 
   <h1>InstaPay Open Gateway — بوابة دفع إنستاباي</h1>
 
