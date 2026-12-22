@@ -1,0 +1,54 @@
+# AGENTS.md — Collaboration & Handoff Guide
+
+This repository (**InstaPay Open Gateway** by **Nexora Agency**) is worked on by multiple AI agents and human developers. Read this file and `CHANGELOG.md` **before** modifying any code so agents do not conflict with or undo each other's changes.
+
+---
+
+## Mandatory Handoff Protocol
+
+1. **Read `CHANGELOG.md` first** before starting work to see the latest commits, active conventions, and recently modified files.
+2. **Pull latest `main`** (`git pull origin main`) before branching or editing if working against the remote repository.
+3. **Log every change in `CHANGELOG.md`** before committing:
+   - Date & commit summary
+   - Exact files created, modified, or deleted
+   - Schema / API / env changes and migration notes
+   - Verification results (`npm test`, `npx tsc --noEmit`, `npm run build`)
+4. **Keep `main` buildable**: Never commit without running:
+   - `npm test`
+   - `npx tsc --noEmit`
+   - `npm run build`
+
+---
+
+## Critical Project Invariants (Do Not Break)
+
+1. **Licensing & Branding**:
+   - License is **`PolyForm-Noncommercial-1.0.0`** (`LICENSE`) — **source-available for personal/non-commercial use only**; commercial/SaaS use is reserved for **Nexora Agency** (`https://nexora-portal.com/`). Do **not** revert `LICENSE` or `package.json` back to MIT/Apache.
+   - Official brand assets live in `public/logos/` (`instapay-dark.png`, `instapay-light.png`, `nexora-dark.png`, `nexora-light.png`) and are rendered via `src/components/BrandLogos.tsx`. Do not replace them with placeholder SVGs.
+2. **Integer Piasters for Money**:
+   - All monetary amounts in Prisma (`amountPiasters`, `uniqueSuffixPiasters`, `payablePiasters`, `parsedAmountPiasters`) MUST remain **integer piasters** (`100` piasters = `1.00 EGP`). Use helpers in `src/lib/money.ts`.
+3. **Offline-Safe Next.js Build**:
+   - Do **not** add `next/font/google` in `src/app/layout.tsx` unless offline/self-hosted fonts are used, because `next build` must succeed without internet access (and inside Docker).
+   - `next.config.ts` sets `output: process.env.NEXT_STANDALONE === "true" ? "standalone" : undefined` so `npm run start` works locally while `Dockerfile` builds standalone.
+4. **Windows Prisma Engine Lock Note**:
+   - On Windows, if a running `next dev` / `next start` / `node` process holds `node_modules/.prisma/client/query_engine-windows.dll.node`, `npx prisma generate` may fail with `EPERM: operation not permitted, rename ...`. Stop running Node servers before running `npx prisma generate` or `npx prisma db push`.
+5. **Per-Session vs. Global InstaPay Link**:
+   - Checkout resolves `effectiveInstapayLink = session.instapayLink || settings.instapayLink || null` in `src/app/api/checkout/[id]/route.ts`. Preserve this precedence and use `normalizeInstapayLink()` in `src/lib/sessions.ts` to block unsafe schemes (`javascript:`, etc.).
+6. **Never Commit Runtime Secrets or Local Artifacts**:
+   - `.env`, `prisma/dev.db`, `data/uploads/*` (except `.gitkeep`), `.next/`, and `tsconfig.tsbuildinfo` are gitignored. Keep them untracked.
+
+---
+
+## Architecture Map
+
+| Area | Files | Responsibility |
+| --- | --- | --- |
+| Database | `prisma/schema.prisma`, `prisma/seed.ts`, `src/lib/db.ts` | 5 models (`GatewaySettings`, `ApiKey`, `PaymentSession`, `IncomingSmsLog`, `WebhookDelivery`) |
+| Core Engine | `src/lib/sessions.ts`, `src/lib/money.ts`, `src/lib/qr.ts` | Session creation, unique piaster suffixing, expiry, QR generation, URL validation |
+| Verification | `src/lib/sms-parser.ts`, `src/lib/ocr.ts`, `src/lib/telegram.ts` | Arabic/English bank SMS parser, OpenAI/Gemini Vision OCR adapter, Telegram Bot review alerts |
+| Security & Webhooks | `src/lib/auth.ts`, `src/lib/webhooks.ts` | Signed admin cookie auth, SHA-256 API keys, HMAC-SHA256 webhook signing & delivery logging |
+| Merchant REST API | `src/app/api/v1/sessions/**` | `POST /api/v1/sessions`, `GET /api/v1/sessions`, `GET /api/v1/sessions/[id]`, `POST .../cancel` |
+| Checkout & Webhooks | `src/app/api/checkout/[id]/route.ts`, `src/app/api/webhooks/sms/route.ts`, `src/app/api/webhooks/telegram/route.ts`, `src/app/api/health/route.ts` | Public checkout state/upload, incoming SMS matching, Telegram callback handler, healthcheck |
+| Admin API | `src/app/api/admin/**` | Login/logout, overview stats, manual payment links, approve/reject, settings, API keys, receipt proxy, webhook resend |
+| UI | `src/app/page.tsx`, `src/app/pay/[id]/page.tsx`, `src/app/dashboard/page.tsx`, `src/components/BrandLogos.tsx` | Landing page, RTL/LTR Checkout UI, Merchant Console & SMS Simulator |
+| Tests | `src/lib/__tests__/gateway.test.ts` | Unit tests via `tsx --test` (`npm test`) |
