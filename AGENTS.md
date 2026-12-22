@@ -36,6 +36,10 @@ This repository (**InstaPay Open Gateway** by **Nexora Agency**) is worked on by
    - Checkout resolves `effectiveInstapayLink = session.instapayLink || settings.instapayLink || null` in `src/app/api/checkout/[id]/route.ts`. Preserve this precedence and use `normalizeInstapayLink()` in `src/lib/sessions.ts` to block unsafe schemes (`javascript:`, etc.).
 6. **Never Commit Runtime Secrets or Local Artifacts**:
    - `.env`, `prisma/dev.db`, `data/uploads/*` (except `.gitkeep`), `.next/`, and `tsconfig.tsbuildinfo` are gitignored. Keep them untracked.
+7. **Payment Confirmation Fails Closed**:
+   - Change session status to paid/rejected only through `markSessionPaid()` / `markSessionRejected()` in `src/lib/sessions.ts`; both are atomic and never reverse a `PAID` session.
+   - The SMS parser must ignore anything not clearly an incoming, completed transfer. Add a test for every new bank wording.
+   - No working secret, password or API key may be hard-coded in the repository. Published values are listed in `src/lib/secrets.ts` and stay refused.
 
 ---
 
@@ -46,9 +50,9 @@ This repository (**InstaPay Open Gateway** by **Nexora Agency**) is worked on by
 | Database | `prisma/schema.prisma`, `prisma/seed.ts`, `src/lib/db.ts` | 5 models (`GatewaySettings`, `ApiKey`, `PaymentSession`, `IncomingSmsLog`, `WebhookDelivery`) |
 | Core Engine | `src/lib/sessions.ts`, `src/lib/money.ts`, `src/lib/qr.ts` | Session creation, unique piaster suffixing, expiry, QR generation, URL validation |
 | Verification | `src/lib/sms-parser.ts`, `src/lib/ocr.ts`, `src/lib/telegram.ts` | Arabic/English bank SMS parser, OpenAI/Gemini Vision OCR adapter, Telegram Bot review alerts |
-| Security & Webhooks | `src/lib/auth.ts`, `src/lib/webhooks.ts` | Signed admin cookie auth, SHA-256 API keys, HMAC-SHA256 webhook signing & delivery logging |
+| Security & Webhooks | `src/lib/auth.ts`, `src/lib/secrets.ts`, `src/lib/webhooks.ts` | Signed admin cookie auth, SHA-256 API keys, HMAC-SHA256 webhook signing & delivery logging |
 | Merchant REST API | `src/app/api/v1/sessions/**` | `POST /api/v1/sessions`, `GET /api/v1/sessions`, `GET /api/v1/sessions/[id]`, `POST .../cancel` |
 | Checkout & Webhooks | `src/app/api/checkout/[id]/route.ts`, `src/app/api/webhooks/sms/route.ts`, `src/app/api/webhooks/telegram/route.ts`, `src/app/api/health/route.ts` | Public checkout state/upload, incoming SMS matching, Telegram callback handler, healthcheck |
 | Admin API | `src/app/api/admin/**` | Login/logout, overview stats, manual payment links, approve/reject, settings, API keys, receipt proxy, webhook resend |
 | UI | `src/app/page.tsx`, `src/app/pay/[id]/page.tsx`, `src/app/dashboard/page.tsx`, `src/components/BrandLogos.tsx` | Landing page, RTL/LTR Checkout UI, Merchant Console & SMS Simulator |
-| Tests | `src/lib/__tests__/gateway.test.ts` | Unit tests via `tsx --test` (`npm test`) |
+| Tests | `src/lib/__tests__/*.test.ts` | Unit and route tests via `tsx --test` (`npm test`) |

@@ -4,6 +4,41 @@ Every change made to this repository is documented here in detail so multiple ag
 
 ---
 
+## [2026-12-22] — Payment Confirmation Security Fixes (branch `fix/payment-confirmation-security`)
+**Summary**: Closed three ways to get an order marked `PAID` without a payment (published SMS secret, forged Telegram callback, outgoing/failed bank SMS read as a credit), plus published admin defaults and paid orders being reversible.
+
+### Behaviour Changes
+- **SMS parser fails closed**: a message counts only if it states an incoming, completed transfer. Outgoing, failed, pending and refund messages are `IGNORED`. Balances and fees are never taken as the amount; two possible amounts means no match. A payer's mobile number is no longer used as the reference.
+- **SMS secret**: random per install. An install still holding the published `dev-sms-webhook-secret` gets a new one on first use.
+- **Telegram webhook**: requires `X-Telegram-Bot-Api-Secret-Token` and an exact chat ID match. Saving settings now calls `setWebhook` with that token.
+- **Admin login**: with `NODE_ENV=production`, login returns `503` until `ADMIN_PASSWORD` and `SESSION_SECRET` (32+ characters) are set to private values.
+- **Status changes are atomic**: a `PAID` session cannot be rejected, cancelled or moved back to review; admin reject returns `409`. SMS/OCR confirm only `PENDING`/`UNDER_REVIEW`; a person may still confirm an expired or rejected one.
+- **OCR auto-approve** (off by default): needs the exact amount (was within 1 EGP) and a reference no paid order used.
+- **Seed**: generates a random API key instead of the published demo key.
+
+### Migration Notes
+1. Copy the new SMS secret from Dashboard > Gateway Settings into the phone's SMS forwarder; until then its messages get `401`.
+2. If Telegram is used, set `APP_URL` to the public `https://` address and save Gateway Settings once.
+3. Set private `ADMIN_PASSWORD` and `SESSION_SECRET` before `npm run start` or Docker.
+4. Disable the old demo API key (`ipg_live_demo_...`) in the dashboard on any seeded install.
+5. No schema migration needed: only the Prisma default of `smsWebhookSecret` changed, and the app always sets it.
+
+### Files
+- Added: `src/lib/secrets.ts`, `src/lib/__tests__/payment-security.test.ts`
+- Modified: `src/lib/{sms-parser,sessions,telegram,auth,ocr}.ts`, `src/app/api/webhooks/{sms,telegram}/route.ts`, `src/app/api/checkout/[id]/route.ts`, `src/app/api/v1/sessions/[id]/cancel/route.ts`, `src/app/api/admin/{login,settings}/route.ts`, `src/app/api/admin/sessions/[id]/action/route.ts`, `src/app/dashboard/page.tsx`, `prisma/{schema.prisma,seed.ts}`, `docker-compose.yml`, `README.md`, `AGENTS.md`
+
+### Known Gaps
+- SMS wording in tests is not from real bank messages; confirm against real ones before going live.
+- A spoofed SMS sent to the merchant's phone is not detected. There is no sender allow-list or auto-approve limit yet.
+- Outbound webhooks are still sent once, with manual resend. The Dockerfile is unchanged and untested.
+
+### Verification
+- `npm test`: 32/32 passing (24 new, routes run against a temporary SQLite database).
+- `npx tsc --noEmit`: 0 errors.
+- `npm run build`: passed in a separate copy; production-mode login and SMS secret checks confirmed over HTTP.
+
+---
+
 ## [2026-12-22] — Initial Collaboration Handoff Docs (`AGENTS.md`, `CHANGELOG.md`)
 **Summary**: Added multi-agent coordination rules and a full baseline log of all commits and files in the repository.
 

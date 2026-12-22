@@ -138,7 +138,16 @@ export async function POST(
                 ocr.amountMatchesExpected ? "Matches" : "Mismatch"
               })`
             : ocr.error || "Could not read amount";
-          ocrAutoMatched = settings.autoApproveOnOcrMatch && ocr.amountMatchesExpected;
+          // A receipt confirms one order only, so it must carry a reference that
+          // no paid order already used.
+          ocrAutoMatched =
+            settings.autoApproveOnOcrMatch &&
+            ocr.amountMatchesExpected &&
+            ocr.extractedRef !== null &&
+            (await prisma.paymentSession.count({
+              where: { transactionRef: ocr.extractedRef, status: "PAID" },
+            })) === 0;
+          if (ocrAutoMatched) transactionRef = ocr.extractedRef;
         }
       }
     }
@@ -156,8 +165,8 @@ export async function POST(
   }
 
   if (ocrAutoMatched) {
-    await prisma.paymentSession.update({
-      where: { id: session.id },
+    await prisma.paymentSession.updateMany({
+      where: { id: session.id, status: { not: "PAID" } },
       data: {
         senderIpa: senderIpa ?? session.senderIpa,
         transactionRef: transactionRef ?? session.transactionRef,
@@ -172,11 +181,15 @@ export async function POST(
       senderIpa,
       reviewNote: "Auto-verified via Receipt OCR",
     });
-    return NextResponse.json({ status: paid.status, message: "Verified automatically via OCR" });
+    if (paid.session.status === "PAID") {
+      return NextResponse.json({ status: "PAID", message: "Verified automatically via OCR" });
+    }
   }
 
-  const updated = await prisma.paymentSession.update({
-    where: { id: session.id },
+  // The payment may have been confirmed or closed while the receipt was being
+  // read; never pull such a session back into review.
+  const { count } = await prisma.paymentSession.updateMany({
+    where: { id: session.id, status: { in: ["PENDING", "UNDER_REVIEW", "REJECTED"] } },
     data: {
       status: "UNDER_REVIEW",
       senderIpa: senderIpa ?? session.senderIpa,
@@ -185,6 +198,10 @@ export async function POST(
       ocrExtractedJson: ocrResultJson,
     },
   });
+  const updated = await prisma.paymentSession.findUniqueOrThrow({ where: { id: session.id } });
+  if (count === 0) {
+    return NextResponse.json({ status: updated.status, message: "Session is already closed" });
+  }
 
   await dispatchSessionWebhook(updated.id, "payment.under_review");
 

@@ -1,4 +1,5 @@
 import { piastersToEgp } from "./money";
+import { telegramWebhookSecret } from "./secrets";
 
 interface TelegramReviewParams {
   botToken: string;
@@ -49,6 +50,35 @@ export async function sendTelegramReviewNotification(
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Points the bot at this gateway together with the secret token that the webhook
+ * route requires. Returns an error message for the dashboard, or null on success.
+ */
+export async function registerTelegramWebhook(
+  botToken: string,
+  appUrl: string | undefined
+): Promise<string | null> {
+  if (!appUrl?.startsWith("https://")) {
+    return "Telegram buttons need APP_URL to be a public https:// address.";
+  }
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/setWebhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: `${appUrl.replace(/\/+$/, "")}/api/webhooks/telegram`,
+        secret_token: telegramWebhookSecret(botToken),
+        allowed_updates: ["callback_query"],
+      }),
+    });
+    if (res.ok) return null;
+    const body = (await res.json().catch(() => null)) as { description?: string } | null;
+    return `Telegram rejected the webhook: ${body?.description || `HTTP ${res.status}`}`;
+  } catch {
+    return "Could not reach Telegram to register the webhook. Save settings again to retry.";
   }
 }
 
