@@ -1,9 +1,12 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { getAdminConfigError, safeEqual } from "./secrets";
 
 const COOKIE_NAME = "ipg_admin_session";
 
 function getSecret(): string {
+  const configError = getAdminConfigError();
+  if (configError) throw new Error(configError);
   return process.env.SESSION_SECRET || "local-dev-secret-change-in-production-32bytes";
 }
 
@@ -19,7 +22,7 @@ export function signAdminToken(username: string): string {
 }
 
 export function verifyAdminToken(token: string | undefined): { username: string } | null {
-  if (!token) return null;
+  if (!token || getAdminConfigError()) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
@@ -52,13 +55,10 @@ export function getAdminCookieName(): string {
 }
 
 export function validateAdminCredentials(username: string, password: string): boolean {
+  if (getAdminConfigError()) return false;
   const expectedUser = process.env.ADMIN_USERNAME || "admin";
   const expectedPass = process.env.ADMIN_PASSWORD || "admin1234";
-  const userMatch =
-    username.length === expectedUser.length &&
-    crypto.timingSafeEqual(Buffer.from(username), Buffer.from(expectedUser));
-  const passMatch =
-    password.length === expectedPass.length &&
-    crypto.timingSafeEqual(Buffer.from(password), Buffer.from(expectedPass));
+  const userMatch = safeEqual(username, expectedUser);
+  const passMatch = safeEqual(password, expectedPass);
   return userMatch && passMatch;
 }

@@ -17,20 +17,26 @@ export async function POST(
   };
 
   if (body.action === "approve") {
-    const updated = await markSessionPaid({
+    const { session } = await markSessionPaid({
       sessionId: id,
       verificationMethod: "ADMIN_MANUAL",
       reviewNote: body.note?.trim() || "Approved from Admin Dashboard",
     });
-    return NextResponse.json({ ok: true, status: updated.status });
+    return NextResponse.json({ ok: true, status: session.status });
   }
 
   if (body.action === "reject") {
-    const updated = await markSessionRejected({
+    const { session, changed } = await markSessionRejected({
       sessionId: id,
       reviewNote: body.note?.trim() || "Rejected from Admin Dashboard",
     });
-    return NextResponse.json({ ok: true, status: updated.status });
+    if (!changed) {
+      return NextResponse.json(
+        { error: "Payment is already confirmed and cannot be rejected", status: session.status },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json({ ok: true, status: session.status });
   }
 
   return NextResponse.json({ error: "Invalid action" }, { status: 400 });

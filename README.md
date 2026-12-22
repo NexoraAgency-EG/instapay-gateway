@@ -58,7 +58,7 @@ npm run dev
 
 - Landing Page: `http://localhost:3000`
 - Demo Checkout: `http://localhost:3000/pay/cs_demo_pending_01`
-- Merchant Dashboard: `http://localhost:3000/dashboard` (default dev login in `.env`: `admin` / `admin1234`)
+- Merchant Dashboard: `http://localhost:3000/dashboard` (log in with `ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env`)
 
 ---
 
@@ -110,6 +110,16 @@ Point **SMS Forwarder**, **MacroDroid**, or **Tasker** on your bank-SMS phone to
   "message": "{sms_body}"
 }
 ```
+
+The secret is generated per install; copy it from **Dashboard → Gateway Settings**.
+
+---
+
+## Before Going Live
+
+- Set a private `ADMIN_PASSWORD` and a random `SESSION_SECRET` of 32+ characters (`openssl rand -hex 32`). In production, login stays locked until both are set.
+- For Telegram approval buttons, set `APP_URL` to your public `https://` address, then save **Gateway Settings** once to register the webhook.
+- Try real messages from your bank in the dashboard's SMS simulator. Wording that is not recognised is ignored, never confirmed.
 
 ---
 

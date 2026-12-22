@@ -25,15 +25,15 @@ export async function POST(
   if (!session) {
     return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
-  if (session.status === "PAID") {
-    return NextResponse.json({ error: "Cannot cancel a paid session" }, { status: 400 });
-  }
 
-  const updated = await prisma.paymentSession.update({
-    where: { id },
+  const { count } = await prisma.paymentSession.updateMany({
+    where: { id, status: { not: "PAID" } },
     data: { status: "CANCELLED" },
   });
-  await dispatchSessionWebhook(updated.id, "payment.cancelled");
+  if (count === 0) {
+    return NextResponse.json({ error: "Cannot cancel a paid session" }, { status: 400 });
+  }
+  await dispatchSessionWebhook(id, "payment.cancelled");
 
-  return NextResponse.json({ id: updated.id, status: updated.status });
+  return NextResponse.json({ id, status: "CANCELLED" });
 }

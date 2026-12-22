@@ -2,17 +2,28 @@ import crypto from "node:crypto";
 import { prisma } from "./db";
 import { egpToPiasters, pickUniqueSuffix } from "./money";
 import { dispatchSessionWebhook } from "./webhooks";
+import { PUBLISHED_SMS_SECRET, generateSmsWebhookSecret } from "./secrets";
 
 export async function getOrCreateSettings() {
-  return prisma.gatewaySettings.upsert({
+  const settings = await prisma.gatewaySettings.upsert({
     where: { id: "default" },
     update: {},
     create: {
       id: "default",
       merchantName: process.env.DEFAULT_MERCHANT_NAME || "NileCraft Store",
       ipaAddress: process.env.DEFAULT_IPA_ADDRESS || "nilecraft@instapay",
+      smsWebhookSecret: generateSmsWebhookSecret(),
     },
   });
+  if (settings.smsWebhookSecret !== PUBLISHED_SMS_SECRET) return settings;
+
+  // Installs created before secrets were random still hold the published one.
+  // Replace it; the merchant copies the new value from the dashboard to the phone.
+  await prisma.gatewaySettings.updateMany({
+    where: { id: "default", smsWebhookSecret: PUBLISHED_SMS_SECRET },
+    data: { smsWebhookSecret: generateSmsWebhookSecret() },
+  });
+  return prisma.gatewaySettings.findUniqueOrThrow({ where: { id: "default" } });
 }
 
 export interface CreateSessionInput {
@@ -116,6 +127,14 @@ export async function expireStaleSessions() {
   return stale.length;
 }
 
+/** Statuses an automatic check (SMS or OCR) may confirm. */
+const OPEN_STATUSES = ["PENDING", "UNDER_REVIEW"];
+
+/**
+ * Marks a session paid. `changed` is false when it was not in a payable status,
+ * so a caller never reports or notifies a payment twice. A person (dashboard or
+ * Telegram) may also confirm a late payment on an expired or rejected session.
+ */
 export async function markSessionPaid(params: {
   sessionId: string;
   verificationMethod: "SMS_AUTO" | "RECEIPT_OCR" | "ADMIN_MANUAL" | "TELEGRAM";
@@ -123,44 +142,49 @@ export async function markSessionPaid(params: {
   senderIpa?: string | null;
   reviewNote?: string | null;
 }) {
-  const existing = await prisma.paymentSession.findUnique({
-    where: { id: params.sessionId },
-  });
-  if (!existing) {
-    throw new Error("Payment session not found");
-  }
-  if (existing.status === "PAID") {
-    return existing;
-  }
+  const isAutomatic =
+    params.verificationMethod === "SMS_AUTO" || params.verificationMethod === "RECEIPT_OCR";
 
-  const updated = await prisma.paymentSession.update({
-    where: { id: params.sessionId },
+  const { count } = await prisma.paymentSession.updateMany({
+    where: {
+      id: params.sessionId,
+      status: isAutomatic ? { in: OPEN_STATUSES } : { not: "PAID" },
+    },
     data: {
       status: "PAID",
       verificationMethod: params.verificationMethod,
-      transactionRef: params.transactionRef ?? existing.transactionRef,
-      senderIpa: params.senderIpa ?? existing.senderIpa,
-      reviewNote: params.reviewNote ?? existing.reviewNote,
+      transactionRef: params.transactionRef ?? undefined,
+      senderIpa: params.senderIpa ?? undefined,
+      reviewNote: params.reviewNote ?? undefined,
       paidAt: new Date(),
     },
   });
 
-  await dispatchSessionWebhook(updated.id, "payment.paid");
-  return updated;
+  const session = await prisma.paymentSession.findUnique({ where: { id: params.sessionId } });
+  if (!session) {
+    throw new Error("Payment session not found");
+  }
+  if (count > 0) await dispatchSessionWebhook(session.id, "payment.paid");
+  return { session, changed: count > 0 };
 }
 
+/** Rejects a session unless it is already paid; `changed` is false in that case. */
 export async function markSessionRejected(params: {
   sessionId: string;
   reviewNote?: string | null;
 }) {
-  const updated = await prisma.paymentSession.update({
-    where: { id: params.sessionId },
+  const { count } = await prisma.paymentSession.updateMany({
+    where: { id: params.sessionId, status: { not: "PAID" } },
     data: {
       status: "REJECTED",
       reviewNote: params.reviewNote ?? "Rejected by merchant",
     },
   });
 
-  await dispatchSessionWebhook(updated.id, "payment.rejected");
-  return updated;
+  const session = await prisma.paymentSession.findUnique({ where: { id: params.sessionId } });
+  if (!session) {
+    throw new Error("Payment session not found");
+  }
+  if (count > 0) await dispatchSessionWebhook(session.id, "payment.rejected");
+  return { session, changed: count > 0 };
 }

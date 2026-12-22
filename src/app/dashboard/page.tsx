@@ -178,7 +178,8 @@ export default function DashboardPage() {
       body: JSON.stringify({ username: loginUser, password: loginPass }),
     });
     if (!res.ok) {
-      setLoginError("Invalid username or password");
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      setLoginError(json.error || "Invalid username or password");
       return;
     }
     await loadOverview();
@@ -277,9 +278,15 @@ export default function DashboardPage() {
         ocrApiKey: ocrKeyInput,
       }),
     });
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      telegramWarning?: string | null;
+    };
     if (res.ok) {
-      notify("Gateway settings saved");
+      notify(json.telegramWarning ? `Saved. ${json.telegramWarning}` : "Gateway settings saved");
       await loadOverview();
+    } else {
+      notify(json.error || "Could not save settings");
     }
   };
 
@@ -334,7 +341,7 @@ export default function DashboardPage() {
                 type="password"
                 value={loginPass}
                 onChange={(e) => setLoginPass(e.target.value)}
-                placeholder="Default dev: admin1234"
+                placeholder="ADMIN_PASSWORD from .env"
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
               />
             </div>
@@ -824,7 +831,7 @@ export default function DashboardPage() {
                 </h2>
                 <pre className="mt-3 overflow-x-auto rounded-xl bg-slate-900 p-4 text-xs text-slate-100">
 {`curl -X POST http://localhost:3000/api/v1/sessions \\
-  -H "Authorization: Bearer ipg_live_demo_9f8a7b6c5d4e3f2a1b0c9d8e" \\
+  -H "Authorization: Bearer YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "amount": 350,

@@ -6,9 +6,9 @@ services:
     environment:
       - DATABASE_URL=file:/app/data/gateway.db
       - APP_URL=http://localhost:3000
-      - ADMIN_USERNAME=admin
-      - ADMIN_PASSWORD=change-me-strong-password
-      - SESSION_SECRET=change-this-to-a-long-random-secret
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      - SESSION_SECRET=${SESSION_SECRET:?Set SESSION_SECRET in .env}
     volumes:
       - ./data:/app/data
     restart: unless-stopped

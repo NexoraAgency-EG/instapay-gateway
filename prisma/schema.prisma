@@ -18,7 +18,7 @@ model GatewaySettings {
   autoApproveOnOcrMatch Boolean  @default(false)
   enableUniqueCents     Boolean  @default(true)
   sessionExpiryMinutes  Int      @default(30)
-  smsWebhookSecret      String   @default("dev-sms-webhook-secret")
+  smsWebhookSecret      String   @default("") // set by getOrCreateSettings(); empty rejects every SMS
   telegramBotToken      String?
   telegramChatId        String?
   ocrProvider           String   @default("NONE") // NONE | OPENAI_VISION | GEMINI_VISION

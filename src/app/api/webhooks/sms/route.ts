@@ -1,8 +1,8 @@
-import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { parseIncomingPaymentMessage } from "@/lib/sms-parser";
 import { expireStaleSessions, getOrCreateSettings, markSessionPaid } from "@/lib/sessions";
+import { safeEqual } from "@/lib/secrets";
 
 export async function POST(req: NextRequest) {
   const settings = await getOrCreateSettings();
@@ -14,10 +14,7 @@ export async function POST(req: NextRequest) {
     "";
 
   const expected = settings.smsWebhookSecret || "";
-  const validSecret =
-    expected.length > 0 &&
-    providedSecret.length === expected.length &&
-    crypto.timingSafeEqual(Buffer.from(providedSecret), Buffer.from(expected));
+  const validSecret = expected.length > 0 && safeEqual(providedSecret, expected);
 
   if (!validSecret) {
     return NextResponse.json({ error: "Invalid SMS webhook secret" }, { status: 401 });
@@ -128,17 +125,19 @@ export async function POST(req: NextRequest) {
     target = refMatch;
   }
 
+  let applied: boolean;
   if (settings.autoApproveOnSmsMatch) {
-    await markSessionPaid({
+    const result = await markSessionPaid({
       sessionId: target.id,
       verificationMethod: "SMS_AUTO",
       transactionRef: parsed.reference,
       senderIpa: parsed.senderIpa,
       reviewNote: body.isSimulation ? "Matched via SMS Simulator" : "Auto-matched via Bank SMS Webhook",
     });
+    applied = result.changed;
   } else {
-    await prisma.paymentSession.update({
-      where: { id: target.id },
+    const { count } = await prisma.paymentSession.updateMany({
+      where: { id: target.id, status: { in: ["PENDING", "UNDER_REVIEW"] } },
       data: {
         status: "UNDER_REVIEW",
         transactionRef: parsed.reference ?? target.transactionRef,
@@ -146,6 +145,24 @@ export async function POST(req: NextRequest) {
         reviewNote: "SMS received — waiting manual confirmation",
       },
     });
+    applied = count > 0;
+  }
+
+  // Another message or a reviewer closed the session first: this money still
+  // needs a human, so keep it visible as unmatched.
+  if (!applied) {
+    const log = await prisma.incomingSmsLog.create({
+      data: {
+        sender,
+        rawMessage,
+        parsedAmountPiasters: parsed.amountPiasters,
+        parsedRef: parsed.reference,
+        parsedSenderIpa: parsed.senderIpa,
+        status: "UNMATCHED",
+        notes: `Session ${target.id} was closed before this message was applied`,
+      },
+    });
+    return NextResponse.json({ ok: true, status: "UNMATCHED", parsed, logId: log.id });
   }
 
   const log = await prisma.incomingSmsLog.create({

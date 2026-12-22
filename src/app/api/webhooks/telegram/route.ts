@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { answerTelegramCallback, editTelegramMessageText } from "@/lib/telegram";
 import { getOrCreateSettings, markSessionPaid, markSessionRejected } from "@/lib/sessions";
+import { safeEqual, telegramWebhookSecret } from "@/lib/secrets";
 
 interface TelegramUpdate {
   callback_query?: {
@@ -14,8 +15,15 @@ interface TelegramUpdate {
 
 export async function POST(req: NextRequest) {
   const settings = await getOrCreateSettings();
-  if (!settings.telegramBotToken) {
+  if (!settings.telegramBotToken || !settings.telegramChatId?.trim()) {
     return NextResponse.json({ ok: false, error: "Telegram bot not configured" }, { status: 400 });
+  }
+
+  // Only Telegram knows this secret (registered through setWebhook). Without the
+  // check, a customer could approve their own order using the id in its URL.
+  const providedSecret = req.headers.get("x-telegram-bot-api-secret-token") || "";
+  if (!safeEqual(providedSecret, telegramWebhookSecret(settings.telegramBotToken))) {
+    return NextResponse.json({ ok: false, error: "Invalid Telegram secret token" }, { status: 401 });
   }
 
   const update = (await req.json()) as TelegramUpdate;
@@ -25,11 +33,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Ensure callback came from the configured merchant chat
-  if (
-    settings.telegramChatId &&
-    cq.message?.chat?.id &&
-    String(cq.message.chat.id) !== String(settings.telegramChatId).trim()
-  ) {
+  if (String(cq.message?.chat?.id ?? "") !== settings.telegramChatId.trim()) {
     await answerTelegramCallback(settings.telegramBotToken, cq.id, "Unauthorized chat");
     return NextResponse.json({ ok: true });
   }
@@ -49,13 +53,17 @@ export async function POST(req: NextRequest) {
   const reviewer = cq.from?.username ? `@${cq.from.username}` : cq.from?.first_name || "Admin";
 
   if (action === "approve") {
-    await markSessionPaid({
+    const { changed } = await markSessionPaid({
       sessionId,
       verificationMethod: "TELEGRAM",
       reviewNote: `Approved via Telegram by ${reviewer}`,
     });
-    await answerTelegramCallback(settings.telegramBotToken, cq.id, "Payment approved!");
-    if (cq.message) {
+    await answerTelegramCallback(
+      settings.telegramBotToken,
+      cq.id,
+      changed ? "Payment approved!" : "Payment was already confirmed"
+    );
+    if (changed && cq.message) {
       await editTelegramMessageText(
         settings.telegramBotToken,
         cq.message.chat.id,
@@ -64,12 +72,16 @@ export async function POST(req: NextRequest) {
       );
     }
   } else {
-    await markSessionRejected({
+    const { changed } = await markSessionRejected({
       sessionId,
       reviewNote: `Rejected via Telegram by ${reviewer}`,
     });
-    await answerTelegramCallback(settings.telegramBotToken, cq.id, "Payment rejected");
-    if (cq.message) {
+    await answerTelegramCallback(
+      settings.telegramBotToken,
+      cq.id,
+      changed ? "Payment rejected" : "Already paid, cannot reject"
+    );
+    if (changed && cq.message) {
       await editTelegramMessageText(
         settings.telegramBotToken,
         cq.message.chat.id,

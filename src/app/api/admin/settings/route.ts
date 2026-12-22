@@ -2,13 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getOrCreateSettings } from "@/lib/sessions";
+import { MIN_SMS_SECRET_LENGTH, PUBLISHED_SMS_SECRET } from "@/lib/secrets";
+import { registerTelegramWebhook } from "@/lib/telegram";
 
 export async function PATCH(req: NextRequest) {
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  await getOrCreateSettings();
+  const current = await getOrCreateSettings();
   const body = (await req.json()) as {
     merchantName?: string;
     ipaAddress?: string;
@@ -58,7 +60,15 @@ export async function PATCH(req: NextRequest) {
     data.sessionExpiryMinutes = Math.min(1440, Math.round(body.sessionExpiryMinutes));
   }
   if (typeof body.smsWebhookSecret === "string" && body.smsWebhookSecret.trim()) {
-    data.smsWebhookSecret = body.smsWebhookSecret.trim();
+    const secret = body.smsWebhookSecret.trim();
+    const isWeak = secret === PUBLISHED_SMS_SECRET || secret.length < MIN_SMS_SECRET_LENGTH;
+    if (secret !== current.smsWebhookSecret && isWeak) {
+      return NextResponse.json(
+        { error: `SMS webhook secret must be private and at least ${MIN_SMS_SECRET_LENGTH} characters` },
+        { status: 400 }
+      );
+    }
+    data.smsWebhookSecret = secret;
   }
   if (body.telegramBotToken !== undefined && !body.telegramBotToken?.startsWith("••••")) {
     data.telegramBotToken = body.telegramBotToken?.trim() || null;
@@ -81,5 +91,12 @@ export async function PATCH(req: NextRequest) {
     data,
   });
 
-  return NextResponse.json({ ok: true, settings: updated });
+  // Re-registering on every save is idempotent and also upgrades bots that were
+  // connected before the webhook required a secret token.
+  const telegramWarning =
+    updated.telegramBotToken && updated.telegramChatId
+      ? await registerTelegramWebhook(updated.telegramBotToken, process.env.APP_URL)
+      : null;
+
+  return NextResponse.json({ ok: true, settings: updated, telegramWarning });
 }

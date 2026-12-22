@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import crypto from "node:crypto";
+import { generateSmsWebhookSecret } from "../src/lib/secrets";
 
 const prisma = new PrismaClient();
 
@@ -25,24 +26,24 @@ async function main() {
       autoApproveOnOcrMatch: false,
       enableUniqueCents: true,
       sessionExpiryMinutes: 30,
-      smsWebhookSecret: "dev-sms-webhook-secret",
+      smsWebhookSecret: generateSmsWebhookSecret(),
     },
   });
 
   const existingKeys = await prisma.apiKey.count();
   if (existingKeys === 0) {
-    const demoKey = "ipg_live_demo_9f8a7b6c5d4e3f2a1b0c9d8e";
+    const apiKey = `ipg_live_${crypto.randomBytes(24).toString("hex")}`;
     await prisma.apiKey.create({
       data: {
         name: "Default Storefront API Key",
-        keyPrefix: demoKey.slice(0, 16),
-        keyHash: sha256(demoKey),
+        keyPrefix: apiKey.slice(0, 16),
+        keyHash: sha256(apiKey),
         webhookUrl: "",
         webhookSecret: "whsec_" + crypto.randomBytes(24).toString("hex"),
         isActive: true,
       },
     });
-    console.log("Seeded demo API key:", demoKey);
+    console.log("Seeded API key (shown once, save it now):", apiKey);
   }
 
   const existingSessions = await prisma.paymentSession.count();

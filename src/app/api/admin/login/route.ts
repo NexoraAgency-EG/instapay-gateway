@@ -4,8 +4,14 @@ import {
   signAdminToken,
   validateAdminCredentials,
 } from "@/lib/auth";
+import { getAdminConfigError } from "@/lib/secrets";
 
 export async function POST(req: NextRequest) {
+  const configError = getAdminConfigError();
+  if (configError) {
+    return NextResponse.json({ error: configError }, { status: 503 });
+  }
+
   const body = (await req.json()) as { username?: string; password?: string };
   const username = (body.username || "").trim();
   const password = body.password || "";

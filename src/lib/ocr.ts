@@ -151,8 +151,7 @@ function parseStructuredJson(
       extractedRef: parsed.referenceNumber ?? null,
       extractedSenderIpa: parsed.senderIpa ?? null,
       amountMatchesExpected:
-        extractedAmountPiasters !== null &&
-        Math.abs(extractedAmountPiasters - expectedPayablePiasters) <= 100,
+        extractedAmountPiasters !== null && extractedAmountPiasters === expectedPayablePiasters,
       rawText: content,
     };
   } catch {
