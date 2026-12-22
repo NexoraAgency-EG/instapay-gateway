@@ -1,0 +1,110 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model GatewaySettings {
+  id                    String   @id @default("default")
+  merchantName          String   @default("NileCraft Store")
+  ipaAddress            String   @default("nilecraft@instapay")
+  instapayLink          String?
+  brandColor            String   @default("#5B2D82")
+  verificationMode      String   @default("HYBRID") // HYBRID | SMS_WEBHOOK | RECEIPT_APPROVAL | TELEGRAM_ONLY
+  autoApproveOnSmsMatch Boolean  @default(true)
+  autoApproveOnOcrMatch Boolean  @default(false)
+  enableUniqueCents     Boolean  @default(true)
+  sessionExpiryMinutes  Int      @default(30)
+  smsWebhookSecret      String   @default("dev-sms-webhook-secret")
+  telegramBotToken      String?
+  telegramChatId        String?
+  ocrProvider           String   @default("NONE") // NONE | OPENAI_VISION | GEMINI_VISION
+  ocrApiKey             String?
+  updatedAt             DateTime @updatedAt
+}
+
+model ApiKey {
+  id            String           @id @default(cuid())
+  name          String
+  keyPrefix     String
+  keyHash       String           @unique
+  webhookUrl    String?
+  webhookSecret String
+  isActive      Boolean          @default(true)
+  lastUsedAt    DateTime?
+  createdAt     DateTime         @default(now())
+  sessions      PaymentSession[]
+}
+
+model PaymentSession {
+  id                   String            @id
+  orderRef             String?
+  title                String
+  description          String?
+  instapayLink         String?
+  amountPiasters       Int
+  uniqueSuffixPiasters Int               @default(0)
+  payablePiasters      Int
+  currency             String            @default("EGP")
+  status               String            @default("PENDING") // PENDING | UNDER_REVIEW | PAID | EXPIRED | REJECTED | CANCELLED
+  verificationMethod   String?           // SMS_AUTO | RECEIPT_OCR | ADMIN_MANUAL | TELEGRAM
+  isPaymentLink        Boolean           @default(false)
+  customerName         String?
+  customerEmail        String?
+  customerPhone        String?
+  successUrl           String?
+  cancelUrl            String?
+  metadata             String?
+  senderIpa            String?
+  transactionRef       String?
+  receiptImageName     String?
+  ocrExtractedJson     String?
+  reviewNote           String?
+  apiKeyId             String?
+  apiKey               ApiKey?           @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+  expiresAt            DateTime
+  paidAt               DateTime?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+  smsLogs              IncomingSmsLog[]
+  webhookDeliveries    WebhookDelivery[]
+
+  @@index([status, payablePiasters])
+  @@index([orderRef])
+  @@index([createdAt])
+}
+
+model IncomingSmsLog {
+  id                   String          @id @default(cuid())
+  sender               String
+  rawMessage           String
+  parsedAmountPiasters Int?
+  parsedRef            String?
+  parsedSenderIpa      String?
+  matchedSessionId     String?
+  matchedSession       PaymentSession? @relation(fields: [matchedSessionId], references: [id], onDelete: SetNull)
+  status               String          // MATCHED | UNMATCHED | DUPLICATE | IGNORED
+  notes                String?
+  createdAt            DateTime        @default(now())
+
+  @@index([createdAt])
+}
+
+model WebhookDelivery {
+  id           String         @id @default(cuid())
+  sessionId    String
+  session      PaymentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  event        String
+  targetUrl    String
+  payload      String
+  signature    String
+  statusCode   Int?
+  responseBody String?
+  delivered    Boolean        @default(false)
+  createdAt    DateTime       @default(now())
+
+  @@index([sessionId])
+}

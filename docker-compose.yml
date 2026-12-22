@@ -1,0 +1,14 @@
+services:
+  instapay-gateway:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=file:/app/data/gateway.db
+      - APP_URL=http://localhost:3000
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=change-me-strong-password
+      - SESSION_SECRET=change-this-to-a-long-random-secret
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
