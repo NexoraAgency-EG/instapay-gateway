@@ -34,7 +34,7 @@ export const POST = route(async (req) => {
       status: "PENDING",
       login: { email, password: body.password as string },
     });
-    await notifyOperator(`🆕 ${name} asked for an account.\n${contactName}, ${phone}, ${email}`);
+    await notifyOperator(`🆕 طلب حساب جديد: ${name}\n${contactName}\n${phone}\n${email}\nوافق عليه من لوحة الإدارة.`);
   } catch (err) {
     if ((err as { code?: string }).code !== "P2002") throw err;
   }

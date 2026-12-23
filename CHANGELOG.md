@@ -4,6 +4,30 @@ Every change made to this repository is documented here in detail so multiple ag
 
 ---
 
+## [2026-12-23] — Arabic Telegram Bot and Test Message (branch `feat/arabic-telegram-bot`)
+**Summary**: The bot writes in Arabic, and the dashboard can send a test message.
+
+### Behaviour Changes
+- All bot messages, buttons and answers are in Arabic, for merchants and for the operator.
+- **Settings > Send a test message** tries the typed token and chat ID before saving and explains a failure.
+- **Fixed**: after an approval by someone whose Telegram name contains `_`, the message was not updated and its buttons stayed. Messages now use HTML instead of Markdown.
+- Pressing a button on a payment that is already closed updates the message with its real state.
+- Phone problems are shown in Arabic in the dashboard.
+- `.gitattributes` keeps LF line endings. On Windows, two documentation tests failed after a fresh checkout.
+
+### API
+- New: `POST /api/admin/telegram/test`. No schema or env changes.
+
+### Files
+- Added: `src/lib/messages.ts` (translations moved from `client.ts`), `src/app/api/admin/telegram/test/route.ts`, `.gitattributes`
+- Modified: `src/lib/{telegram,devices,client}.ts`, `src/app/api/webhooks/telegram/[merchantId]/route.ts`, `src/app/api/admin/settings/route.ts`, `src/app/api/signup/route.ts`, `src/app/api/checkout/[id]/route.ts`, `src/app/dashboard/{SettingsTab,ConnectTab}.tsx`, `docs/{ar,en}/confirmation.md`, `docs/ARCHITECTURE.md`, three test files
+
+### Verification
+- `npm test`: 92/92 passing. `npx tsc --noEmit`: 0 errors. `npm run build`: passed.
+- Not tried with a real bot yet.
+
+---
+
 ## [2026-12-23] — Version 2.0.0: Protection, New Design, Documentation (branch `feat/multi-tenant-saas`)
 **Summary**: Limits and duplicate protection on every request, all pages redesigned in Nexora's style in Arabic and English, and full documentation at `/docs`.
 

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { readJson, route } from "@/lib/http";
 import { prisma } from "@/lib/db";
-import { answerTelegramCallback, editTelegramMessageText } from "@/lib/telegram";
+import { answerTelegramCallback, editTelegramMessage, escapeHtml } from "@/lib/telegram";
+import { piastersToEgp } from "@/lib/money";
 import { getActiveSettings } from "@/lib/merchants";
 import { markSessionPaid, markSessionRejected } from "@/lib/sessions";
 import { safeEqual, telegramWebhookSecret } from "@/lib/secrets";
@@ -36,13 +37,13 @@ export const POST = route<{ params: Promise<{ merchantId: string }> }>(async (re
   }
 
   if (String(cq.message?.chat?.id ?? "") !== settings.telegramChatId.trim()) {
-    await answerTelegramCallback(settings.telegramBotToken, cq.id, "Unauthorized chat");
+    await answerTelegramCallback(settings.telegramBotToken, cq.id, "المحادثة دي مش مسموح لها توافق");
     return NextResponse.json({ ok: true });
   }
 
   const [action, sessionId] = cq.data.split(":");
   if (!sessionId || (action !== "approve" && action !== "reject")) {
-    await answerTelegramCallback(settings.telegramBotToken, cq.id, "Unknown action");
+    await answerTelegramCallback(settings.telegramBotToken, cq.id, "الزرار ده مش معروف");
     return NextResponse.json({ ok: true });
   }
 
@@ -50,51 +51,45 @@ export const POST = route<{ params: Promise<{ merchantId: string }> }>(async (re
     where: { id: sessionId, merchantId },
   });
   if (!session) {
-    await answerTelegramCallback(settings.telegramBotToken, cq.id, "Session not found");
+    await answerTelegramCallback(settings.telegramBotToken, cq.id, "العملية دي مش موجودة");
     return NextResponse.json({ ok: true });
   }
 
-  const reviewer = cq.from?.username ? `@${cq.from.username}` : cq.from?.first_name || "Admin";
+  const reviewer = cq.from?.username ? `@${cq.from.username}` : cq.from?.first_name || "المراجع";
 
-  if (action === "approve") {
-    const { changed } = await markSessionPaid({
-      merchantId,
-      sessionId,
-      verificationMethod: "TELEGRAM",
-      reviewNote: `Approved via Telegram by ${reviewer}`,
-    });
-    await answerTelegramCallback(
+  const isApproval = action === "approve";
+  const { changed } = isApproval
+    ? await markSessionPaid({
+        merchantId,
+        sessionId,
+        verificationMethod: "TELEGRAM",
+        reviewNote: `Approved via Telegram by ${reviewer}`,
+      })
+    : await markSessionRejected({
+        merchantId,
+        sessionId,
+        reviewNote: `Rejected via Telegram by ${reviewer}`,
+      });
+  const { status } = await prisma.paymentSession.findUniqueOrThrow({ where: { id: sessionId } });
+
+  const result = changed
+    ? isApproval ? "✅ الدفع اتأكد" : "❌ العملية اترفضت"
+    : status === "PAID" ? "✅ العملية دي متأكدة من قبل كده" : "العملية دي مقفولة";
+  await answerTelegramCallback(settings.telegramBotToken, cq.id, result);
+  if (cq.message) {
+    const lines = [
+      `<b>${result}</b>`,
+      `المبلغ: ${piastersToEgp(session.payablePiasters).toFixed(2)} جنيه`,
+      `الأوردر: ${escapeHtml(session.title)}`,
+      session.orderRef ? `رقم الأوردر: <code>${escapeHtml(session.orderRef)}</code>` : null,
+      changed ? `بواسطة: ${escapeHtml(reviewer)}` : null,
+    ];
+    await editTelegramMessage(
       settings.telegramBotToken,
-      cq.id,
-      changed ? "Payment approved!" : "Payment was already confirmed"
+      cq.message.chat.id,
+      cq.message.message_id,
+      lines.filter((line) => line !== null).join("\n")
     );
-    if (changed && cq.message) {
-      await editTelegramMessageText(
-        settings.telegramBotToken,
-        cq.message.chat.id,
-        cq.message.message_id,
-        `✅ *Payment Approved*\nSession: \`${sessionId}\`\nBy: ${reviewer}`
-      );
-    }
-  } else {
-    const { changed } = await markSessionRejected({
-      merchantId,
-      sessionId,
-      reviewNote: `Rejected via Telegram by ${reviewer}`,
-    });
-    await answerTelegramCallback(
-      settings.telegramBotToken,
-      cq.id,
-      changed ? "Payment rejected" : "Already paid, cannot reject"
-    );
-    if (changed && cq.message) {
-      await editTelegramMessageText(
-        settings.telegramBotToken,
-        cq.message.chat.id,
-        cq.message.message_id,
-        `❌ *Payment Rejected*\nSession: \`${sessionId}\`\nBy: ${reviewer}`
-      );
-    }
   }
 
   return NextResponse.json({ ok: true });

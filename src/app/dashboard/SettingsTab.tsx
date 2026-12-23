@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useLang } from "@/components/LangProvider";
 import { Button, Field, Form, Notice, Panel } from "@/components/ui";
 import { localize } from "@/lib/client";
@@ -63,6 +63,17 @@ export function SettingsTab(props: TabProps) {
     await reload();
   };
 
+  const telegramFields = useRef<HTMLDivElement>(null);
+  const testTelegram = async () => {
+    const valueOf = (name: string) =>
+      telegramFields.current?.closest("form")?.querySelector<HTMLInputElement>(`[name=${name}]`)?.value;
+    const sent = await send("/api/admin/telegram/test", "POST", {
+      telegramBotToken: valueOf("telegramBotToken"),
+      telegramChatId: valueOf("telegramChatId"),
+    });
+    if (sent) notify(t("اتبعتت. شوف Telegram.", "Sent. Check Telegram."));
+  };
+
   return (
     <div className="space-y-4">
       <Form onSubmit={save} className="space-y-4">
@@ -98,6 +109,10 @@ export function SettingsTab(props: TabProps) {
           {warning && <div className="sm:col-span-2"><Notice tone="warn">{warning}</Notice></div>}
           <Field ltr name="telegramBotToken" type="password" label={t("توكن البوت", "Bot token")} defaultValue={s.telegramBotTokenMasked} autoComplete="off" maxLength={200} />
           <Field ltr name="telegramChatId" label={t("رقم المحادثة (Chat ID)", "Chat ID")} defaultValue={s.telegramChatId ?? ""} placeholder="-100123456789" maxLength={100} />
+          <div ref={telegramFields} className="flex flex-wrap items-center gap-3 sm:col-span-2">
+            <Button variant="secondary" onClick={testTelegram}>{t("ابعت رسالة تجربة", "Send a test message")}</Button>
+            <p className="text-sm text-muted">{t("بتجرّب التوكن والرقم المكتوبين قبل ما تحفظ. رسائل البوت بالعربي.", "Tries the token and chat ID above before you save. The bot writes in Arabic.")}</p>
+          </div>
         </Group>
 
         <Group

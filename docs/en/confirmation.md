@@ -33,11 +33,14 @@ Before approving, look for the money in your bank app. A receipt image proves no
 ## Approve on Telegram
 
 1. Message [@BotFather](https://t.me/BotFather) on Telegram, create a bot and copy its token.
-2. Send the bot any message, or add it to a group.
+2. Open the bot and press **Start**, or add it to a group.
 3. Get the chat ID, for example from `@userinfobot`.
-4. Enter the token and chat ID in **Settings** and save.
+4. Enter the token and chat ID in **Settings** and press **Send a test message**. If nothing arrives, you see why.
+5. Save the settings to turn the buttons on.
 
-Each payment that needs review arrives with approve and reject buttons. Anyone in that chat can approve, so keep it private. The buttons need the gateway to be on `https://`.
+Each payment that needs review arrives in Arabic with approve and reject buttons. You are also told when the phone goes offline or your InstaPay address changes. Anyone in that chat can approve, so keep it private. The buttons need the gateway to be on `https://`.
+
+Use a separate bot for each business. If two share one, its buttons work only for the last one that saved it.
 
 ## Receipt reading
 

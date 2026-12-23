@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { sha256 } from "./hash";
 import { parseSenderList } from "./auto-approve";
 import { prisma } from "./db";
+import { localize } from "./messages";
 import { notifyMerchant } from "./merchants";
 
 const PAIRING_TTL_MS = 10 * 60 * 1000;
@@ -81,9 +82,9 @@ export async function recordHeartbeat(deviceId: string, body: Record<string, unk
     },
   });
 
-  if (before.offlineAlertedAt) await notifyMerchant(device.merchantId, `✅ ${device.name} is back online.`);
+  if (before.offlineAlertedAt) await notifyMerchant(device.merchantId, `✅ ${device.name} رجع يتصل.`);
   if (device.problem && device.problem !== before.problem) {
-    await notifyMerchant(device.merchantId, `⚠️ ${device.name}: ${device.problem}`);
+    await notifyMerchant(device.merchantId, `⚠️ ${device.name}: ${localize(device.problem, "ar")}`);
   }
   return device;
 }
@@ -106,7 +107,7 @@ export async function alertOfflineDevices(): Promise<number> {
     const minutes = Math.round((Date.now() - device.lastSeenAt.getTime()) / 60_000);
     await notifyMerchant(
       device.merchantId,
-      `⚠️ ${device.name} has not reported for ${minutes} minutes. Payments are not being confirmed automatically. Check that the phone is on, charged and online.`
+      `⚠️ ${device.name} فاصل من ${minutes} دقيقة، والمدفوعات مش بتتأكد لوحدها.\nاتأكد إن الموبايل مفتوح ومشحون ومتصل بالإنترنت.`
     );
   }
   return silent.length;
