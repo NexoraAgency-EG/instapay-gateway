@@ -11,6 +11,7 @@ interface TelegramReviewParams {
   senderIpa?: string | null;
   transactionRef?: string | null;
   ocrSummary?: string | null;
+  reviewReason?: string | null;
 }
 
 export async function sendTelegramReviewNotification(
@@ -27,6 +28,7 @@ export async function sendTelegramReviewNotification(
     params.senderIpa ? `• *Sender IPA:* \`${escapeMarkdown(params.senderIpa)}\`` : null,
     params.transactionRef ? `• *Transaction Ref:* \`${escapeMarkdown(params.transactionRef)}\`` : null,
     params.ocrSummary ? `• *OCR Match:* ${escapeMarkdown(params.ocrSummary)}` : null,
+    params.reviewReason ? `• *Why:* ${escapeMarkdown(params.reviewReason)}` : null,
   ].filter(Boolean);
 
   try {
@@ -46,6 +48,23 @@ export async function sendTelegramReviewNotification(
           ],
         },
       }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendTelegramText(
+  botToken: string,
+  chatId: string,
+  text: string
+): Promise<boolean> {
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, text }),
     });
     return res.ok;
   } catch {

@@ -19,14 +19,16 @@ import {
   Send,
   Settings,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Webhook,
   X,
   XCircle,
 } from "lucide-react";
 import { InstaPayLogo, NexoraLogo } from "@/components/BrandLogos";
+import { ConnectTab, type ConnectData } from "./ConnectTab";
 
-interface OverviewData {
+interface OverviewData extends ConnectData {
   stats: {
     totalVolumeEgp: number;
     paidCount: number;
@@ -44,6 +46,8 @@ interface OverviewData {
     enableUniqueCents: boolean;
     sessionExpiryMinutes: number;
     smsWebhookSecret: string;
+    allowedSmsSenders: string;
+    maxAutoApprovePiasters: number | null;
     telegramChatId: string | null;
     telegramBotTokenMasked: string;
     ocrProvider: string;
@@ -99,7 +103,7 @@ interface OverviewData {
   }>;
 }
 
-type TabKey = "sessions" | "sms" | "developers" | "settings";
+type TabKey = "sessions" | "connect" | "sms" | "developers" | "settings";
 
 export default function DashboardPage() {
   const [authChecked, setAuthChecked] = useState(false);
@@ -477,11 +481,22 @@ export default function DashboardPage() {
           ))}
         </div>
 
+        {data.devices.some((d) => !d.online || d.problem) && (
+          <p
+            role="alert"
+            className="mt-6 rounded-xl bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800 ring-1 ring-amber-200"
+          >
+            A connected phone needs attention, so payments may not be confirmed automatically. See
+            Phone &amp; Buttons.
+          </p>
+        )}
+
         {/* Navigation Tabs */}
         <div className="mt-7 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
           {(
             [
               { id: "sessions", label: "Payments & Approvals", icon: Activity },
+              { id: "connect", label: "Phone & Buttons", icon: Smartphone },
               { id: "sms", label: "SMS Auto-Match & Simulator", icon: MessageSquareText },
               { id: "developers", label: "API Keys & Webhooks", icon: Code2 },
               { id: "settings", label: "Gateway Settings", icon: Settings },
@@ -577,6 +592,11 @@ export default function DashboardPage() {
                             via {s.verificationMethod}
                           </div>
                         )}
+                        {s.status === "UNDER_REVIEW" && s.reviewNote && (
+                          <div className="mt-1 max-w-52 text-[11px] text-amber-700">
+                            {s.reviewNote}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 text-right">
                         <div className="inline-flex items-center gap-1.5">
@@ -627,6 +647,17 @@ export default function DashboardPage() {
         )}
 
         {/* TAB 2: SMS SIMULATOR & LOGS */}
+        {tab === "connect" && (
+          <ConnectTab
+            devices={data.devices}
+            balances={data.balances}
+            payButtons={data.payButtons}
+            notify={notify}
+            reload={loadOverview}
+            copyText={copyText}
+          />
+        )}
+
         {tab === "sms" && (
           <div className="mt-6 grid gap-6 lg:grid-cols-12">
             <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 lg:col-span-5">
@@ -746,6 +777,7 @@ export default function DashboardPage() {
                           </span>
                         )}
                       </div>
+                      {log.notes && <p className="mt-1.5 text-[11px] text-slate-500">{log.notes}</p>}
                     </div>
                   ))
                 )}
@@ -972,6 +1004,72 @@ export default function DashboardPage() {
               </div>
 
               <div>
+                <label
+                  htmlFor="allowed-sms-senders"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Allowed Bank SMS Senders
+                </label>
+                <input
+                  id="allowed-sms-senders"
+                  type="text"
+                  value={settingsForm.allowedSmsSenders}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, allowedSmsSenders: e.target.value })
+                  }
+                  placeholder="CIB-EG, BanK-AlAhly"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <p
+                  className={`mt-1 text-[11px] ${
+                    settingsForm.allowedSmsSenders.trim() ? "text-slate-500" : "text-amber-700"
+                  }`}
+                >
+                  {settingsForm.allowedSmsSenders.trim()
+                    ? "Names exactly as they appear on your phone, separated by commas."
+                    : "Empty: every SMS match waits for your approval."}
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="max-auto-approve"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Auto-Approve Up To (EGP)
+                </label>
+                <input
+                  id="max-auto-approve"
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={
+                    settingsForm.maxAutoApprovePiasters === null
+                      ? ""
+                      : settingsForm.maxAutoApprovePiasters / 100
+                  }
+                  onChange={(e) =>
+                    setSettingsForm({
+                      ...settingsForm,
+                      maxAutoApprovePiasters:
+                        e.target.value === "" ? null : Math.round(Number(e.target.value) * 100),
+                    })
+                  }
+                  placeholder="No limit"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <p
+                  className={`mt-1 text-[11px] ${
+                    settingsForm.maxAutoApprovePiasters === null ? "text-amber-700" : "text-slate-500"
+                  }`}
+                >
+                  {settingsForm.maxAutoApprovePiasters === null
+                    ? "No limit: a fake bank SMS could confirm an order of any amount."
+                    : "Larger payments wait for your approval."}
+                </p>
+              </div>
+
+              <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Session Expiry (Minutes)
                 </label>
@@ -1059,7 +1157,7 @@ export default function DashboardPage() {
                 {
                   key: "autoApproveOnSmsMatch" as const,
                   label: "Auto-Approve on SMS Match",
-                  desc: "Instantly mark PAID when Bank SMS arrives",
+                  desc: "Mark PAID when an allowed bank SMS arrives, up to the limit",
                 },
                 {
                   key: "autoApproveOnOcrMatch" as const,

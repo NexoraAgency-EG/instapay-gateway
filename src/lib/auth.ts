@@ -10,9 +10,7 @@ function getSecret(): string {
   return process.env.SESSION_SECRET || "local-dev-secret-change-in-production-32bytes";
 }
 
-export function sha256(value: string): string {
-  return crypto.createHash("sha256").update(value).digest("hex");
-}
+export { sha256 } from "./hash";
 
 export function signAdminToken(username: string): string {
   const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000; // 7 days

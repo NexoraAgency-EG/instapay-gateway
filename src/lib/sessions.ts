@@ -26,6 +26,10 @@ export async function getOrCreateSettings() {
   return prisma.gatewaySettings.findUniqueOrThrow({ where: { id: "default" } });
 }
 
+/** Statuses an automatic check (SMS or OCR) may confirm. */
+const OPEN_STATUSES = ["PENDING", "UNDER_REVIEW"];
+const SUFFIX_REUSE_DELAY_MS = 24 * 60 * 60 * 1000;
+
 export interface CreateSessionInput {
   amountEgp: number;
   title: string;
@@ -40,6 +44,7 @@ export interface CreateSessionInput {
   metadata?: Record<string, unknown>;
   isPaymentLink?: boolean;
   apiKeyId?: string | null;
+  payButtonId?: string | null;
   expiryMinutes?: number;
 }
 
@@ -64,16 +69,26 @@ export async function createPaymentSession(input: CreateSessionInput) {
 
   let uniqueSuffixPiasters = 0;
   if (settings.enableUniqueCents && amountPiasters % 100 === 0) {
-    const activeSameBase = await prisma.paymentSession.findMany({
+    const now = new Date();
+    const recent = await prisma.paymentSession.findMany({
       where: {
         amountPiasters,
-        status: { in: ["PENDING", "UNDER_REVIEW"] },
-        expiresAt: { gt: new Date() },
+        OR: [
+          { createdAt: { gt: new Date(now.getTime() - SUFFIX_REUSE_DELAY_MS) } },
+          { status: { in: OPEN_STATUSES }, expiresAt: { gt: now } },
+        ],
       },
-      select: { uniqueSuffixPiasters: true },
+      select: { uniqueSuffixPiasters: true, status: true, expiresAt: true },
     });
-    const used = new Set(activeSameBase.map((s) => s.uniqueSuffixPiasters));
-    uniqueSuffixPiasters = pickUniqueSuffix(used);
+    const all = new Set(recent.map((s) => s.uniqueSuffixPiasters));
+    const open = new Set(
+      recent
+        .filter((s) => OPEN_STATUSES.includes(s.status) && s.expiresAt > now)
+        .map((s) => s.uniqueSuffixPiasters)
+    );
+    // Prefer an amount nobody was asked for today, so a late transfer or a
+    // repeated bank message cannot land on somebody else's new order.
+    uniqueSuffixPiasters = pickUniqueSuffix(all.size < 99 ? all : open);
   }
 
   const payablePiasters = amountPiasters + uniqueSuffixPiasters;
@@ -101,6 +116,7 @@ export async function createPaymentSession(input: CreateSessionInput) {
       cancelUrl: input.cancelUrl?.trim() || null,
       metadata: input.metadata ? JSON.stringify(input.metadata) : null,
       apiKeyId: input.apiKeyId ?? null,
+      payButtonId: input.payButtonId ?? null,
       expiresAt,
     },
   });
@@ -119,16 +135,13 @@ export async function expireStaleSessions() {
 
   if (stale.length === 0) return 0;
 
-  await prisma.paymentSession.updateMany({
-    where: { id: { in: stale.map((s) => s.id) } },
+  const { count } = await prisma.paymentSession.updateMany({
+    where: { id: { in: stale.map((s) => s.id) }, status: "PENDING" },
     data: { status: "EXPIRED" },
   });
 
-  return stale.length;
+  return count;
 }
-
-/** Statuses an automatic check (SMS or OCR) may confirm. */
-const OPEN_STATUSES = ["PENDING", "UNDER_REVIEW"];
 
 /**
  * Marks a session paid. `changed` is false when it was not in a payable status,
@@ -137,18 +150,20 @@ const OPEN_STATUSES = ["PENDING", "UNDER_REVIEW"];
  */
 export async function markSessionPaid(params: {
   sessionId: string;
-  verificationMethod: "SMS_AUTO" | "RECEIPT_OCR" | "ADMIN_MANUAL" | "TELEGRAM";
+  verificationMethod: "SMS_AUTO" | "APP_AUTO" | "RECEIPT_OCR" | "ADMIN_MANUAL" | "TELEGRAM";
+  /** The bank message proves the money came before expiry, but reached us after it. */
+  allowExpired?: boolean;
   transactionRef?: string | null;
   senderIpa?: string | null;
   reviewNote?: string | null;
 }) {
-  const isAutomatic =
-    params.verificationMethod === "SMS_AUTO" || params.verificationMethod === "RECEIPT_OCR";
+  const isAutomatic = ["SMS_AUTO", "APP_AUTO", "RECEIPT_OCR"].includes(params.verificationMethod);
+  const payable = params.allowExpired ? [...OPEN_STATUSES, "EXPIRED"] : OPEN_STATUSES;
 
   const { count } = await prisma.paymentSession.updateMany({
     where: {
       id: params.sessionId,
-      status: isAutomatic ? { in: OPEN_STATUSES } : { not: "PAID" },
+      status: isAutomatic ? { in: payable } : { not: "PAID" },
     },
     data: {
       status: "PAID",

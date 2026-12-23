@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { getOrCreateSettings } from "@/lib/sessions";
 import { MIN_SMS_SECRET_LENGTH, PUBLISHED_SMS_SECRET } from "@/lib/secrets";
 import { registerTelegramWebhook } from "@/lib/telegram";
+import { parseSenderList } from "@/lib/auto-approve";
 
 export async function PATCH(req: NextRequest) {
   if (!(await isAdminAuthenticated())) {
@@ -22,6 +23,8 @@ export async function PATCH(req: NextRequest) {
     enableUniqueCents?: boolean;
     sessionExpiryMinutes?: number;
     smsWebhookSecret?: string;
+    allowedSmsSenders?: string;
+    maxAutoApprovePiasters?: number | null;
     telegramBotToken?: string | null;
     telegramChatId?: string | null;
     ocrProvider?: string;
@@ -69,6 +72,16 @@ export async function PATCH(req: NextRequest) {
       );
     }
     data.smsWebhookSecret = secret;
+  }
+  if (typeof body.allowedSmsSenders === "string") {
+    data.allowedSmsSenders = parseSenderList(body.allowedSmsSenders).join(", ");
+  }
+  if (body.maxAutoApprovePiasters !== undefined) {
+    const limit = body.maxAutoApprovePiasters;
+    if (limit !== null && (!Number.isSafeInteger(limit) || limit < 0 || limit > 1_000_000_000)) {
+      return NextResponse.json({ error: "Auto-approve limit is not a valid amount" }, { status: 400 });
+    }
+    data.maxAutoApprovePiasters = limit;
   }
   if (body.telegramBotToken !== undefined && !body.telegramBotToken?.startsWith("••••")) {
     data.telegramBotToken = body.telegramBotToken?.trim() || null;

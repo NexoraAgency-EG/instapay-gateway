@@ -4,6 +4,73 @@ Every change made to this repository is documented here in detail so multiple ag
 
 ---
 
+## [2026-12-23] — Hands-Free Confirmation, Android App, WooCommerce, Pay Button (branch `feat/sms-spoofing-protection`)
+**Summary**: A paired Android phone confirms orders from bank app notifications and SMS. Stores connect with a WooCommerce plugin or a one-line button.
+
+### Behaviour Changes
+- **Trust rules** (`processIncomingPayment()`): a notification from a chosen bank app, or an SMS that continues the last proven balance, confirms any amount. Other bank SMS keep `maxAutoApprovePiasters`.
+- **Balance check**: the merchant enters the first balance; it then moves only on a match and is never learned from an approved payment.
+- **Duplicates**: the SMS and the notification of one transfer count once. A repeated reference never pays a second order.
+- **Late messages**: an `EXPIRED` order is confirmed if the bank message arrived within 10 minutes of expiry, even when the phone uploads it later. Uploads over 24 hours late go to review.
+- **Unique amounts** are not reused for 24 hours unless all 99 are taken.
+- **Webhooks** retry after 1, 5, 30, 120 and 360 minutes. Redirects are no longer followed; before, a redirected POST could be logged as delivered.
+- **Jobs** run every minute inside the server (`src/instrumentation.ts`): expiry, webhook retries, offline phones. They need a long-running Node server, not serverless hosting.
+
+### API
+- New: `POST /api/device/{pair,heartbeat,messages}`, `GET|POST /api/buttons/[id]`, `PUT /api/v1/webhook`, `POST /api/admin/devices/pairing`, `DELETE /api/admin/devices/[id]`, `POST /api/admin/balances`, `POST|PATCH /api/admin/buttons`.
+- New `verificationMethod`: `APP_AUTO`. New pages: `/pair`, `/buy/[id]`.
+
+### Migration Notes
+1. **Schema change**: stop running Node servers, then run `npx prisma generate` and `npx prisma db push`. It adds four tables and new columns; existing rows are kept.
+2. `APP_URL` must be the public `https://` address. The app refuses plain `http`.
+
+### Files
+- Added: `apps/android/**`, `apps/woocommerce/nexora-instapay-gateway/**`, `public/button.js`, `src/instrumentation.ts`, `src/lib/{incoming-payments,balance,devices,jobs,hash,rate-limit}.ts`, `src/lib/__tests__/automation.test.ts`, `src/app/{pair,buy/[id]}/page.tsx`, `src/app/dashboard/ConnectTab.tsx`, and the routes above.
+- Modified: `prisma/schema.prisma`, `src/lib/{sms-parser,sessions,webhooks,telegram,auth,auto-approve}.ts`, `src/app/api/webhooks/sms/route.ts`, `src/app/api/admin/overview/route.ts`, `src/app/dashboard/page.tsx`, `src/lib/__tests__/payment-security.test.ts`, `.gitignore`, `README.md`, `AGENTS.md`
+
+### Known Gaps
+- No real bank message or bank app notification has been tested. Unknown wording is ignored, never confirmed.
+- The app ran on an Android 16 emulator only. Some phone makers stop background apps; test on the real phone.
+- Google Play restricts SMS access, so the app is installed directly.
+- The rate limit is in memory, per server. The Dockerfile is still unchanged and untested.
+
+### Verification
+- `npm test`: 60/60 passing. `npx tsc --noEmit`: 0 errors. `npm run build`: passed. All run in a separate copy.
+- Android: 6/6 unit tests, lint 0 errors, debug build passed.
+- Emulator: paired by link; SMS (200 EGP) and notification (5,000 EGP) confirmed orders; an OTP and an unlisted sender were not sent; an SMS received offline was delivered 16 seconds after reconnecting.
+- WooCommerce 11.4.1 in WordPress Playground: checkout through the Store API, confirmation from the emulator, forged signature refused, review, rejection, wrong amount and two payment pages for one order.
+
+---
+
+## [2026-12-22] — Fake Bank SMS Protection (branch `feat/sms-spoofing-protection`)
+**Summary**: An SMS confirms an order automatically only when it comes from a listed bank sender and is within an amount limit. Everything else waits for a person.
+
+### Behaviour Changes
+- **Allowed senders** (`allowedSmsSenders`): whole-name match, ignoring case and extra spaces. A message from any other sender is logged as `UNMATCHED` and never touches an order (API status `UNTRUSTED_SENDER`).
+- **Empty list (the default)**: every SMS match goes to `UNDER_REVIEW`. **Existing installs stop auto-approving until a bank name is added.**
+- **Auto-approve limit** (`maxAutoApprovePiasters`, default `100000` = 1,000 EGP, `null` = no limit): larger payments go to `UNDER_REVIEW`. Also applies to OCR auto-approval.
+- SMS matches held for review now send the `payment.under_review` webhook and a Telegram message with the reason.
+- `/api/webhooks/sms` responses include `reviewReason`.
+- Dashboard: two new settings; the review reason and SMS log notes are now visible.
+
+### Migration Notes
+1. **Schema change**: stop running Node servers, then run `npx prisma generate` and `npx prisma db push`. It adds two columns to `GatewaySettings`; existing rows are kept.
+2. Dashboard > Gateway Settings: add the bank's sender name exactly as it appears on the phone.
+
+### Files
+- Added: `src/lib/auto-approve.ts`
+- Modified: `prisma/schema.prisma`, `src/app/api/webhooks/sms/route.ts`, `src/app/api/checkout/[id]/route.ts`, `src/app/api/admin/settings/route.ts`, `src/lib/telegram.ts`, `src/app/dashboard/page.tsx`, `src/lib/__tests__/payment-security.test.ts`, `README.md`, `AGENTS.md`
+
+### Known Gaps
+- Sender names can be spoofed. A fake SMS using the bank's exact name and an order's exact amount still passes up to the limit, and the limit is per payment, with no daily total.
+
+### Verification
+- `npm test`: 36/36 passing. `npx tsc --noEmit`: 0 errors. `npm run build`: passed. All run in a separate copy with a regenerated Prisma client.
+- `prisma db push` on a copy of a populated `dev.db`: all rows kept.
+- Dashboard checked in a browser: unknown sender left the order `PENDING`, 320 EGP was `PAID`, 2,500 EGP was held `UNDER_REVIEW` with its reason.
+
+---
+
 ## [2026-12-22] — Payment Confirmation Security Fixes (branch `fix/payment-confirmation-security`)
 **Summary**: Closed three ways to get an order marked `PAID` without a payment (published SMS secret, forged Telegram callback, outgoing/failed bank SMS read as a credit), plus published admin defaults and paid orders being reversible.
 
