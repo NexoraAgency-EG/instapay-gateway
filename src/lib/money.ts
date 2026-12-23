@@ -12,15 +12,11 @@ export function piastersToEgp(piasters: number): number {
 export function formatEgp(piasters: number, locale: "en" | "ar" = "en"): string {
   const amount = (piasters / 100).toFixed(2);
   if (locale === "ar") {
-    return `${amount} ج.م`;
+    return `${amount} جنيه`;
   }
   return `${amount} EGP`;
 }
 
-/**
- * Generates an unused unique piaster suffix (1..99) among currently open sessions
- * for the same base amount so incoming bank SMS amounts match unambiguously.
- */
 export function pickUniqueSuffix(usedSuffixes: Set<number>): number {
   const candidates: number[] = [];
   for (let i = 1; i <= 99; i++) {

@@ -4,6 +4,87 @@ Every change made to this repository is documented here in detail so multiple ag
 
 ---
 
+## [2026-12-23] — Version 2.0.0: Protection, New Design, Documentation (branch `feat/multi-tenant-saas`)
+**Summary**: Limits and duplicate protection on every request, all pages redesigned in Nexora's style in Arabic and English, and full documentation at `/docs`.
+
+### Behaviour Changes
+- **Duplicates**: buttons lock from the first press. `POST /api/v1/sessions` accepts `Idempotency-Key`. Simultaneous orders never get the same amount, and prices with piasters now get a unique amount too.
+- **Limits**: 1,200 requests a minute per address, 120 per API key, and tighter ones on login, signup, pairing, receipts and buttons. Refusals are `429` with `Retry-After`.
+- **Headers**: content security policy with a nonce, no framing, HSTS on `https`. Dashboard changes sent from other sites are refused.
+- **Receipts** are checked by content. A replaced receipt is deleted.
+- **Checkout**: after a customer sends transfer details, the page no longer asks them to transfer.
+- **New event** `payment.expired`, sent once. The dashboard can send `webhook.test`. Resending keeps the same delivery and event id.
+- Every page is bilingual. The language is kept in the `nx_lang` cookie.
+- The "Verification Mode" setting did nothing and is gone from the dashboard. Its column stays.
+
+### API
+- Every error is `{ error, code }`. All payment endpoints answer with the same fields; `verificationMethod`, `metadata` and `createdAt` are included.
+- `GET /api/v1/sessions` accepts `status`, `orderRef`, `limit` and `cursor`, and returns `nextCursor`.
+- New: `POST /api/admin/api-keys/[id]/test`, `GET /openapi.json`.
+
+### Migration Notes
+1. Back up, stop Node servers, then run `npm install` and `npm run setup`. It keeps an existing `.env` and adds two columns to `PaymentSession`.
+2. Node.js 22 or newer is required.
+3. The app and plugin download buttons use the latest GitHub release unless `ANDROID_APP_URL` or `WOOCOMMERCE_PLUGIN_URL` is set.
+
+### Files
+- Added: `docs/**`, `src/app/docs/**`, `src/app/openapi.json/route.ts`, `src/app/{error,not-found}.tsx`, `src/app/icon.png`, `src/app/buy/[id]/BuyForm.tsx`, `src/app/signup/SignupForm.tsx`, `src/app/dashboard/{LoginForm,PaymentsTab,MessagesTab,DevelopersTab,SettingsTab}.tsx`, `src/app/dashboard/types.ts`, `src/components/{ui,Shell,LangProvider}.tsx`, `src/middleware.ts`, `src/lib/{http,lock,session-input,api-session,receipts,lang,lang-server,client,docs,openapi}.ts`, `src/lib/__tests__/docs.test.ts`, `src/app/api/admin/api-keys/[id]/test/route.ts`, `prisma/migrations/20261225000000_idempotency`, `scripts/setup.mjs`, `.github/workflows/ci.yml`, `SECURITY.md`
+- Removed: `tailwind.config.ts` (Tailwind 4 reads `globals.css`)
+- Modified: all pages and API routes, most of `src/lib`, `public/button.js`, `next.config.ts`, `package.json`, `README.md`, `AGENTS.md`, `.env.example`, `.gitignore`. Comments were trimmed across the gateway, the Android app and the WooCommerce plugin; the reasons moved to `docs/ARCHITECTURE.md`.
+
+### Known Gaps
+- Docker is built and started by CI only, not on the development machine.
+- No real bank message or bank notification has been tested yet.
+- Limits and locks are in memory, so run one copy of the gateway per database.
+
+### Verification
+- `npm test`: 90/90 passing. `npx tsc --noEmit`: 0 errors. `npm run build`: passed. `npm audit`: 0 vulnerabilities. The migrations match the schema.
+- Fresh copy: `npm ci` and `npm run setup` worked from nothing.
+- Production build tried in a browser on desktop and phone sizes in both languages. Repeated presses on checkout, approval and link creation each sent one request.
+- Android unit tests and release build passed; PHP syntax is clean.
+
+---
+
+## [2026-12-23] — Many Merchants, Nexora Approval, Self-Host or Hosted (branch `feat/multi-tenant-saas`)
+**Summary**: One installation can now serve many separate merchants, each approved by the operator. The same code still runs alone for one business.
+
+### Behaviour Changes
+- **`GATEWAY_MODE`**: `single` (default) is one business with no approval. `hosted` serves many merchants; the `ADMIN_USERNAME` login becomes the operator at `/platform`.
+- **Merchants**: settings, API keys, payments, bank messages, phones, balances, buttons, Telegram bot and SMS secret belong to one merchant. Two merchants may wait for the same amount without mixing.
+- **Accounts**: `/signup` creates a waiting account; the operator approves or declines it, adds merchants directly (with or without a login), suspends, resets passwords and opens a merchant's dashboard. Suspension acts at once.
+- **Login**: limited per visitor; cookies are `secure` on `https`; changing a password signs out other devices. **Everyone must sign in again after this update.**
+- **Webhooks**: in production only public `https://` addresses are used. **A single install whose store is on `http://` or a private network must set `ALLOW_PRIVATE_WEBHOOKS=true`.**
+- `successUrl` / `cancelUrl` must be web addresses. Payments cannot be created before an InstaPay address is set.
+- Changing the InstaPay address sends a Telegram warning. Dashboard totals now count all payments, not the latest 50.
+- Failed dashboard actions now show the reason.
+
+### API
+- New: `POST /api/signup`, `GET|POST /api/platform/merchants`, `PATCH|DELETE /api/platform/merchants/[id]`, `POST /api/platform/open`, `POST /api/admin/password`, `POST /api/webhooks/{sms,telegram}/[merchantId]`.
+- `/api/webhooks/sms` and `/api/webhooks/telegram` still work for the first merchant. The Android app and the WooCommerce plugin need no change.
+- API keys: 120 requests a minute.
+
+### Migration Notes
+1. Back up the database and stop running Node servers, then run `npm install`, `npx prisma generate` and `npm run db:deploy`. Existing records move to a merchant with the id `default`.
+2. The project now uses `prisma/migrations`. A database made with `prisma db push` at commit `8476ab3` is recognised and upgraded; an older one must first be pushed at that commit.
+3. New env: `GATEWAY_MODE`, `DOMAIN`, `OPERATOR_TELEGRAM_BOT_TOKEN`, `OPERATOR_TELEGRAM_CHAT_ID`, `ANDROID_APP_URL`, `WOOCOMMERCE_PLUGIN_URL`, `ALLOW_PRIVATE_WEBHOOKS`.
+
+### Files
+- Added: `src/lib/{merchants,mode,api-auth,outbound}.ts`, `src/lib/__tests__/merchants.test.ts`, `src/app/{signup,platform}/**`, `src/app/dashboard/{Dashboard,PasswordCard}.tsx`, `src/app/api/{signup,platform}/**`, `src/app/api/admin/password/route.ts`, `src/app/api/webhooks/{sms,telegram}/[merchantId]/route.ts`, `prisma/migrations/**`, `scripts/{db-deploy,db-backup}.mjs`, `docker-compose.hosted.yml`, `deploy/Caddyfile`, `.dockerignore`
+- Modified: `prisma/{schema.prisma,seed.ts}`, `src/lib/{auth,sessions,incoming-payments,balance,devices,webhooks,telegram,rate-limit}.ts`, all admin, checkout, button, device, v1 and webhook routes, `src/app/{layout,page}.tsx`, `src/app/dashboard/{page,ConnectTab}.tsx`, both existing test files, `Dockerfile`, `docker-compose.yml`, `package.json`, `package-lock.json`, `.env.example`, `.gitignore`, `README.md`, `AGENTS.md`
+
+### Known Gaps
+- Docker is not installed on the development machine, so the Dockerfile and both compose files have not been built or run. The standalone server they start was run directly.
+- No email is sent: the operator tells merchants about approval and new passwords.
+- One login per merchant. No plans or billing.
+- One server with SQLite. The rate limit is in memory.
+
+### Verification
+- `npm test`: 76/76 passing, 16 of them new for merchants. `npx tsc --noEmit`: 0 errors. `npm run build`: passed.
+- Upgraded a copy of a real local database: row counts unchanged, no broken links between records.
+- Production build in hosted mode: signup, refusal before approval, approval, adding a merchant, opening its dashboard, and an API order checked over HTTP and in a browser.
+
+---
+
 ## [2026-12-23] — Hands-Free Confirmation, Android App, WooCommerce, Pay Button (branch `feat/sms-spoofing-protection`)
 **Summary**: A paired Android phone confirms orders from bank app notifications and SMS. Stores connect with a WooCommerce plugin or a one-line button.
 

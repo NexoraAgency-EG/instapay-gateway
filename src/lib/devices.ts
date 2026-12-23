@@ -3,25 +3,24 @@ import type { NextRequest } from "next/server";
 import { sha256 } from "./hash";
 import { parseSenderList } from "./auto-approve";
 import { prisma } from "./db";
-import { getOrCreateSettings } from "./sessions";
-import { sendTelegramText } from "./telegram";
+import { notifyMerchant } from "./merchants";
 
 const PAIRING_TTL_MS = 10 * 60 * 1000;
-/** The phone reports every 15 minutes, and Android may delay that to save power. */
 export const OFFLINE_AFTER_MS = 45 * 60 * 1000;
 
 const text = (value: unknown, max: number) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
 
-export async function createPairingCode(): Promise<{ code: string; expiresAt: Date }> {
+export async function createPairingCode(
+  merchantId: string
+): Promise<{ code: string; expiresAt: Date }> {
   const code = crypto.randomBytes(16).toString("hex");
   const expiresAt = new Date(Date.now() + PAIRING_TTL_MS);
   await prisma.devicePairing.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-  await prisma.devicePairing.create({ data: { codeHash: sha256(code), expiresAt } });
+  await prisma.devicePairing.create({ data: { merchantId, codeHash: sha256(code), expiresAt } });
   return { code, expiresAt };
 }
 
-/** Exchanges a pairing code for a device token. Each code works once. */
 export async function pairDevice(body: Record<string, unknown>) {
   const code = text(body.code, 100);
   if (!code) return null;
@@ -30,27 +29,33 @@ export async function pairDevice(body: Record<string, unknown>) {
     data: { usedAt: new Date() },
   });
   if (count === 0) return null;
+  const { merchantId } = await prisma.devicePairing.findUniqueOrThrow({
+    where: { codeHash: sha256(code) },
+  });
 
   const token = `ipd_${crypto.randomBytes(32).toString("hex")}`;
   const device = await prisma.device.create({
     data: {
+      merchantId,
       name: text(body.name, 60) || "Android phone",
       tokenHash: sha256(token),
       appVersion: text(body.appVersion, 20) || null,
     },
   });
-  return { token, deviceId: device.id };
+  return { token, deviceId: device.id, merchantId };
 }
 
 export async function authenticateDevice(req: NextRequest) {
   const header = req.headers.get("authorization") || "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token) return null;
-  const device = await prisma.device.findUnique({ where: { tokenHash: sha256(token) } });
+  const device = await prisma.device.findUnique({
+    where: { tokenHash: sha256(token) },
+    include: { merchant: true },
+  });
   return device?.isActive ? device : null;
 }
 
-/** Stores what the phone reports about itself, including the banks chosen on it. */
 export async function recordHeartbeat(deviceId: string, body: Record<string, unknown>) {
   const list = (value: unknown) =>
     Array.isArray(value)
@@ -76,18 +81,18 @@ export async function recordHeartbeat(deviceId: string, body: Record<string, unk
     },
   });
 
-  if (before.offlineAlertedAt) await alertMerchant(`✅ ${device.name} is back online.`);
+  if (before.offlineAlertedAt) await notifyMerchant(device.merchantId, `✅ ${device.name} is back online.`);
   if (device.problem && device.problem !== before.problem) {
-    await alertMerchant(`⚠️ ${device.name}: ${device.problem}`);
+    await notifyMerchant(device.merchantId, `⚠️ ${device.name}: ${device.problem}`);
   }
   return device;
 }
 
-/** Tells the merchant once when a phone goes silent, since orders stop confirming. */
 export async function alertOfflineDevices(): Promise<number> {
   const silent = await prisma.device.findMany({
     where: {
       isActive: true,
+      merchant: { status: "ACTIVE" },
       offlineAlertedAt: null,
       lastSeenAt: { lt: new Date(Date.now() - OFFLINE_AFTER_MS) },
     },
@@ -99,15 +104,10 @@ export async function alertOfflineDevices(): Promise<number> {
     });
     if (count === 0) continue;
     const minutes = Math.round((Date.now() - device.lastSeenAt.getTime()) / 60_000);
-    await alertMerchant(
+    await notifyMerchant(
+      device.merchantId,
       `⚠️ ${device.name} has not reported for ${minutes} minutes. Payments are not being confirmed automatically. Check that the phone is on, charged and online.`
     );
   }
   return silent.length;
-}
-
-async function alertMerchant(message: string): Promise<void> {
-  const settings = await getOrCreateSettings();
-  if (!settings.telegramBotToken || !settings.telegramChatId) return;
-  await sendTelegramText(settings.telegramBotToken, settings.telegramChatId, message);
 }

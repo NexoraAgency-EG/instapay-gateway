@@ -1,39 +1,23 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { requireApiKey } from "@/lib/api-auth";
+import { apiSession, gatewayUrl } from "@/lib/api-session";
 import { prisma } from "@/lib/db";
-import { sha256 } from "@/lib/auth";
+import { HttpError, route } from "@/lib/http";
 import { dispatchSessionWebhook } from "@/lib/webhooks";
 
-export async function POST(
-  req: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
-  const authHeader = req.headers.get("authorization") || "";
-  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!token) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const apiKey = await prisma.apiKey.findUnique({ where: { keyHash: sha256(token) } });
-  if (!apiKey || !apiKey.isActive) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+export const POST = route<{ params: Promise<{ id: string }> }>(async (req, context) => {
+  const apiKey = await requireApiKey(req);
   const { id } = await context.params;
-  const session = await prisma.paymentSession.findFirst({
-    where: { id, apiKeyId: apiKey.id },
-  });
-  if (!session) {
-    return NextResponse.json({ error: "Session not found" }, { status: 404 });
-  }
-
+  const where = { id, apiKeyId: apiKey.id };
   const { count } = await prisma.paymentSession.updateMany({
-    where: { id, status: { not: "PAID" } },
+    where: { ...where, status: { notIn: ["PAID", "CANCELLED"] } },
     data: { status: "CANCELLED" },
   });
-  if (count === 0) {
-    return NextResponse.json({ error: "Cannot cancel a paid session" }, { status: 400 });
+  const session = await prisma.paymentSession.findFirst({ where });
+  if (!session) throw new HttpError(404, "not_found", "Payment not found");
+  if (session.status === "PAID") {
+    throw new HttpError(409, "already_paid", "A paid payment cannot be cancelled");
   }
-  await dispatchSessionWebhook(id, "payment.cancelled");
-
-  return NextResponse.json({ id, status: "CANCELLED" });
-}
+  if (count > 0) await dispatchSessionWebhook(id, "payment.cancelled");
+  return NextResponse.json(apiSession(session, gatewayUrl(req)));
+});

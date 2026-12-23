@@ -1,15 +1,15 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { route } from "@/lib/http";
+import { getMerchantId } from "@/lib/auth";
+import { prisma } from "@/lib/db";
 
 const UPLOADS_DIR = path.join(process.cwd(), "data", "uploads");
 
-export async function GET(
-  _req: NextRequest,
-  context: { params: Promise<{ filename: string }> }
-) {
-  if (!(await isAdminAuthenticated())) {
+export const GET = route<{ params: Promise<{ filename: string }> }>(async (req, context) => {
+  const merchantId = await getMerchantId(req);
+  if (!merchantId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -18,6 +18,12 @@ export async function GET(
   if (safeBasename !== filename || !/^[a-zA-Z0-9_.-]+$/.test(safeBasename)) {
     return NextResponse.json({ error: "Invalid filename" }, { status: 400 });
   }
+
+  // The name alone must not open another merchant's receipt.
+  const owned = await prisma.paymentSession.findFirst({
+    where: { merchantId, receiptImageName: safeBasename },
+  });
+  if (!owned) return NextResponse.json({ error: "Receipt not found" }, { status: 404 });
 
   const fullPath = path.join(UPLOADS_DIR, safeBasename);
   try {
@@ -35,4 +41,4 @@ export async function GET(
   } catch {
     return NextResponse.json({ error: "Receipt not found" }, { status: 404 });
   }
-}
+});

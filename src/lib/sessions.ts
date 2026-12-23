@@ -1,36 +1,16 @@
 import crypto from "node:crypto";
 import { prisma } from "./db";
 import { egpToPiasters, pickUniqueSuffix } from "./money";
-import { dispatchSessionWebhook } from "./webhooks";
-import { PUBLISHED_SMS_SECRET, generateSmsWebhookSecret } from "./secrets";
+import { dispatchSessionWebhook, queueSessionWebhook } from "./webhooks";
+import { getSettings } from "./merchants";
+import { HttpError, badRequest } from "./http";
+import { withLock } from "./lock";
 
-export async function getOrCreateSettings() {
-  const settings = await prisma.gatewaySettings.upsert({
-    where: { id: "default" },
-    update: {},
-    create: {
-      id: "default",
-      merchantName: process.env.DEFAULT_MERCHANT_NAME || "NileCraft Store",
-      ipaAddress: process.env.DEFAULT_IPA_ADDRESS || "nilecraft@instapay",
-      smsWebhookSecret: generateSmsWebhookSecret(),
-    },
-  });
-  if (settings.smsWebhookSecret !== PUBLISHED_SMS_SECRET) return settings;
-
-  // Installs created before secrets were random still hold the published one.
-  // Replace it; the merchant copies the new value from the dashboard to the phone.
-  await prisma.gatewaySettings.updateMany({
-    where: { id: "default", smsWebhookSecret: PUBLISHED_SMS_SECRET },
-    data: { smsWebhookSecret: generateSmsWebhookSecret() },
-  });
-  return prisma.gatewaySettings.findUniqueOrThrow({ where: { id: "default" } });
-}
-
-/** Statuses an automatic check (SMS or OCR) may confirm. */
 const OPEN_STATUSES = ["PENDING", "UNDER_REVIEW"];
 const SUFFIX_REUSE_DELAY_MS = 24 * 60 * 60 * 1000;
 
 export interface CreateSessionInput {
+  merchantId: string;
   amountEgp: number;
   title: string;
   description?: string;
@@ -46,6 +26,8 @@ export interface CreateSessionInput {
   apiKeyId?: string | null;
   payButtonId?: string | null;
   expiryMinutes?: number;
+  idempotencyKey?: string;
+  requestHash?: string;
 }
 
 export function normalizeInstapayLink(raw?: string | null): string | null {
@@ -57,37 +39,51 @@ export function normalizeInstapayLink(raw?: string | null): string | null {
   if (/^ipn\.eg\//i.test(trimmed)) {
     return `https://${trimmed}`;
   }
-  throw new Error("Invalid InstaPay payment link URL");
+  throw badRequest("InstaPay link must start with https:// or ipn.eg/");
 }
 
-export async function createPaymentSession(input: CreateSessionInput) {
-  const settings = await getOrCreateSettings();
+export function normalizeReturnUrl(raw?: string | null): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  if (trimmed.length <= 2000 && /^https?:\/\//i.test(trimmed)) return trimmed;
+  throw badRequest("Return addresses must start with https://");
+}
+
+export function createPaymentSession(input: CreateSessionInput) {
+  return withLock(`amounts:${input.merchantId}`, () => createWithUniqueAmount(input));
+}
+
+async function createWithUniqueAmount(input: CreateSessionInput) {
+  const { merchantId } = input;
+  const settings = await getSettings(merchantId);
+  if (!settings.ipaAddress) {
+    throw badRequest("Set your InstaPay address in Gateway Settings before creating payments");
+  }
   const amountPiasters = egpToPiasters(input.amountEgp);
   if (amountPiasters <= 0) {
-    throw new Error("Amount must be greater than zero");
+    throw badRequest("Amount must be greater than zero");
   }
 
   let uniqueSuffixPiasters = 0;
-  if (settings.enableUniqueCents && amountPiasters % 100 === 0) {
+  if (settings.enableUniqueCents) {
     const now = new Date();
     const recent = await prisma.paymentSession.findMany({
       where: {
-        amountPiasters,
+        merchantId,
+        payablePiasters: { gt: amountPiasters, lte: amountPiasters + 99 },
         OR: [
           { createdAt: { gt: new Date(now.getTime() - SUFFIX_REUSE_DELAY_MS) } },
           { status: { in: OPEN_STATUSES }, expiresAt: { gt: now } },
         ],
       },
-      select: { uniqueSuffixPiasters: true, status: true, expiresAt: true },
+      select: { payablePiasters: true, status: true, expiresAt: true },
     });
-    const all = new Set(recent.map((s) => s.uniqueSuffixPiasters));
+    const all = new Set(recent.map((s) => s.payablePiasters - amountPiasters));
     const open = new Set(
       recent
         .filter((s) => OPEN_STATUSES.includes(s.status) && s.expiresAt > now)
-        .map((s) => s.uniqueSuffixPiasters)
+        .map((s) => s.payablePiasters - amountPiasters)
     );
-    // Prefer an amount nobody was asked for today, so a late transfer or a
-    // repeated bank message cannot land on somebody else's new order.
     uniqueSuffixPiasters = pickUniqueSuffix(all.size < 99 ? all : open);
   }
 
@@ -99,6 +95,7 @@ export async function createPaymentSession(input: CreateSessionInput) {
   return prisma.paymentSession.create({
     data: {
       id,
+      merchantId,
       orderRef: input.orderRef?.trim() || null,
       title: input.title.trim(),
       description: input.description?.trim() || null,
@@ -112,11 +109,13 @@ export async function createPaymentSession(input: CreateSessionInput) {
       customerName: input.customerName?.trim() || null,
       customerEmail: input.customerEmail?.trim() || null,
       customerPhone: input.customerPhone?.trim() || null,
-      successUrl: input.successUrl?.trim() || null,
-      cancelUrl: input.cancelUrl?.trim() || null,
+      successUrl: normalizeReturnUrl(input.successUrl),
+      cancelUrl: normalizeReturnUrl(input.cancelUrl),
       metadata: input.metadata ? JSON.stringify(input.metadata) : null,
       apiKeyId: input.apiKeyId ?? null,
       payButtonId: input.payButtonId ?? null,
+      idempotencyKey: input.idempotencyKey,
+      requestHash: input.requestHash,
       expiresAt,
     },
   });
@@ -130,28 +129,26 @@ export async function expireStaleSessions() {
       expiresAt: { lt: now },
       isPaymentLink: false,
     },
-    select: { id: true },
+    select: { id: true, apiKeyId: true },
+    take: 500,
   });
 
-  if (stale.length === 0) return 0;
-
-  const { count } = await prisma.paymentSession.updateMany({
-    where: { id: { in: stale.map((s) => s.id) }, status: "PENDING" },
-    data: { status: "EXPIRED" },
-  });
-
-  return count;
+  let expired = 0;
+  for (const { id, apiKeyId } of stale) {
+    const { count } = await prisma.paymentSession.updateMany({
+      where: { id, status: "PENDING" },
+      data: { status: "EXPIRED" },
+    });
+    expired += count;
+    if (count > 0 && apiKeyId) await queueSessionWebhook(id, "payment.expired");
+  }
+  return expired;
 }
 
-/**
- * Marks a session paid. `changed` is false when it was not in a payable status,
- * so a caller never reports or notifies a payment twice. A person (dashboard or
- * Telegram) may also confirm a late payment on an expired or rejected session.
- */
 export async function markSessionPaid(params: {
+  merchantId: string;
   sessionId: string;
   verificationMethod: "SMS_AUTO" | "APP_AUTO" | "RECEIPT_OCR" | "ADMIN_MANUAL" | "TELEGRAM";
-  /** The bank message proves the money came before expiry, but reached us after it. */
   allowExpired?: boolean;
   transactionRef?: string | null;
   senderIpa?: string | null;
@@ -163,6 +160,7 @@ export async function markSessionPaid(params: {
   const { count } = await prisma.paymentSession.updateMany({
     where: {
       id: params.sessionId,
+      merchantId: params.merchantId,
       status: isAutomatic ? { in: payable } : { not: "PAID" },
     },
     data: {
@@ -175,30 +173,34 @@ export async function markSessionPaid(params: {
     },
   });
 
-  const session = await prisma.paymentSession.findUnique({ where: { id: params.sessionId } });
+  const session = await prisma.paymentSession.findFirst({
+    where: { id: params.sessionId, merchantId: params.merchantId },
+  });
   if (!session) {
-    throw new Error("Payment session not found");
+    throw new HttpError(404, "not_found", "Payment not found");
   }
   if (count > 0) await dispatchSessionWebhook(session.id, "payment.paid");
   return { session, changed: count > 0 };
 }
 
-/** Rejects a session unless it is already paid; `changed` is false in that case. */
 export async function markSessionRejected(params: {
+  merchantId: string;
   sessionId: string;
   reviewNote?: string | null;
 }) {
   const { count } = await prisma.paymentSession.updateMany({
-    where: { id: params.sessionId, status: { not: "PAID" } },
+    where: { id: params.sessionId, merchantId: params.merchantId, status: { not: "PAID" } },
     data: {
       status: "REJECTED",
       reviewNote: params.reviewNote ?? "Rejected by merchant",
     },
   });
 
-  const session = await prisma.paymentSession.findUnique({ where: { id: params.sessionId } });
+  const session = await prisma.paymentSession.findFirst({
+    where: { id: params.sessionId, merchantId: params.merchantId },
+  });
   if (!session) {
-    throw new Error("Payment session not found");
+    throw new HttpError(404, "not_found", "Payment not found");
   }
   if (count > 0) await dispatchSessionWebhook(session.id, "payment.rejected");
   return { session, changed: count > 0 };

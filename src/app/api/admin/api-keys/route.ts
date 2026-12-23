@@ -1,30 +1,39 @@
 import crypto from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated, sha256 } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { readJson, route, textField } from "@/lib/http";
+import { getMerchantId, sha256 } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { webhookUrlProblem } from "@/lib/outbound";
 
-export async function POST(req: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
+export const POST = route(async (req) => {
+  const merchantId = await getMerchantId(req);
+  if (!merchantId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = (await req.json()) as {
+  const body = await readJson<{
     name?: string;
     webhookUrl?: string;
-  };
-  if (!body.name?.trim()) {
+  }>(req);
+  const name = textField(body, "name", 100);
+  if (!name) {
     return NextResponse.json({ error: "Key name is required" }, { status: 400 });
   }
+
+  const webhookUrl = textField(body, "webhookUrl", 500) ?? null;
+  const urlProblem = webhookUrl ? webhookUrlProblem(webhookUrl) : null;
+  if (urlProblem) return NextResponse.json({ error: urlProblem }, { status: 400 });
 
   const rawKey = `ipg_live_${crypto.randomBytes(18).toString("hex")}`;
   const webhookSecret = `whsec_${crypto.randomBytes(24).toString("hex")}`;
 
   const created = await prisma.apiKey.create({
     data: {
-      name: body.name.trim(),
+      merchantId,
+      name,
       keyPrefix: rawKey.slice(0, 16),
       keyHash: sha256(rawKey),
-      webhookUrl: body.webhookUrl?.trim() || null,
+      webhookUrl,
       webhookSecret,
       isActive: true,
     },
@@ -34,37 +43,44 @@ export async function POST(req: NextRequest) {
     {
       id: created.id,
       name: created.name,
-      rawKey, // Shown once!
+      rawKey,
       keyPrefix: created.keyPrefix,
       webhookUrl: created.webhookUrl,
       webhookSecret: created.webhookSecret,
     },
     { status: 201 }
   );
-}
+});
 
-export async function PATCH(req: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
+export const PATCH = route(async (req) => {
+  const merchantId = await getMerchantId(req);
+  if (!merchantId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = (await req.json()) as {
+  const body = await readJson<{
     id?: string;
     isActive?: boolean;
     webhookUrl?: string | null;
-  };
-  if (!body.id) {
+  }>(req);
+  if (typeof body.id !== "string" || !body.id) {
     return NextResponse.json({ error: "API Key ID is required" }, { status: 400 });
   }
 
   const data: Record<string, unknown> = {};
   if (typeof body.isActive === "boolean") data.isActive = body.isActive;
-  if (body.webhookUrl !== undefined) data.webhookUrl = body.webhookUrl?.trim() || null;
+  if (body.webhookUrl !== undefined) {
+    const webhookUrl = textField(body, "webhookUrl", 500) ?? null;
+    const urlProblem = webhookUrl ? webhookUrlProblem(webhookUrl) : null;
+    if (urlProblem) return NextResponse.json({ error: urlProblem }, { status: 400 });
+    data.webhookUrl = webhookUrl;
+  }
 
-  const updated = await prisma.apiKey.update({
-    where: { id: body.id },
+  const { count } = await prisma.apiKey.updateMany({
+    where: { id: body.id, merchantId },
     data,
   });
-
-  return NextResponse.json({ ok: true, id: updated.id });
-}
+  return count > 0
+    ? NextResponse.json({ ok: true, id: body.id })
+    : NextResponse.json({ error: "API key not found" }, { status: 404 });
+});

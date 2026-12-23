@@ -1,0 +1,11 @@
+.git
+.next
+node_modules
+.env*
+!.env.example
+data
+backups
+apps
+prisma/*.db*
+*.tsbuildinfo
+npm-debug.log*

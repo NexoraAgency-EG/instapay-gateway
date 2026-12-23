@@ -3,14 +3,12 @@ package com.nexora.gatewaylistener
 import java.net.URI
 import java.net.URLDecoder
 
-/** Address and one-time code from the dashboard QR, in either form it can arrive. */
 data class PairingLink(val gateway: String, val code: String) {
     val isSecure get() = gateway.startsWith("https://")
 
     companion object {
         private val CODE = Regex("[a-f0-9]{32}")
 
-        /** Accepts `https://host/pair#CODE` and `ipgpair://pair?u=https://host&c=CODE`. */
         fun parse(raw: String): PairingLink? {
             val text = raw.trim()
             val (address, code) = if (text.startsWith("ipgpair://pair?")) {

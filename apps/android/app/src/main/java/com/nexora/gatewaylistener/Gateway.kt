@@ -12,14 +12,12 @@ import java.util.concurrent.Executors
 
 class RejectedException(message: String) : Exception(message)
 
-/** Everything the phone says to the gateway. Call from a background thread. */
 object Gateway {
     val background = Executors.newSingleThreadExecutor()
     private val sending = Any()
 
     enum class Delivery { DONE, RETRY }
 
-    /** Exchanges the one-time code for this phone's own token. */
     fun pair(context: Context, link: PairingLink) {
         val (status, body) = post(link.gateway, "/api/device/pair", null, JSONObject().apply {
             put("code", link.code)
@@ -30,7 +28,6 @@ object Gateway {
         Store.get(context).connect(link.gateway, body.getString("token"))
     }
 
-    /** Sends queued messages in order and keeps each one until it is accepted. */
     fun deliver(context: Context): Delivery = synchronized(sending) {
         val store = Store.get(context)
         while (true) {
@@ -54,7 +51,7 @@ object Gateway {
                     store.remove(next.eventId)
                     store.lastSentAt = System.currentTimeMillis()
                 }
-                400 -> store.remove(next.eventId) // malformed: sending it again cannot help
+                400 -> store.remove(next.eventId)
                 401 -> store.isRevoked = true
                 else -> return Delivery.RETRY
             }
@@ -63,7 +60,6 @@ object Gateway {
         Delivery.DONE
     }
 
-    /** Reports health and the chosen banks. Returns false when the gateway is unreachable. */
     fun heartbeat(context: Context): Boolean {
         val store = Store.get(context)
         val gateway = store.gateway ?: return false

@@ -1,8 +1,8 @@
 {
   "name": "instapay-gateway",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": false,
-  "description": "Self-hosted InstaPay payment gateway by Nexora Agency (Source-Available for Personal / Non-Commercial Use only).",
+  "description": "InstaPay payment gateway by Nexora (source-available, free for non-commercial use).",
   "license": "PolyForm-Noncommercial-1.0.0",
   "author": "Nexora Agency <https://nexora-portal.com/>",
   "repository": {
@@ -15,15 +15,23 @@
     "start": "next start",
     "lint": "next lint",
     "test": "tsx --test src/lib/__tests__/*.test.ts",
-    "db:push": "prisma db push",
+    "setup": "node scripts/setup.mjs",
+    "db:deploy": "node --env-file-if-exists=.env scripts/db-deploy.mjs",
+    "db:backup": "node --env-file-if-exists=.env scripts/db-backup.mjs",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio"
   },
   "dependencies": {
+    "@fontsource-variable/cairo": "^5.3.1",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource-variable/playfair-display": "^5.3.1",
     "@prisma/client": "^6.6.0",
     "bcryptjs": "^3.0.2",
+    "highlight.js": "^11.13.0",
     "lucide-react": "^0.511.0",
-    "next": "^15.3.2",
+    "marked": "^18.4.4",
+    "next": "^15.5.31",
+    "prisma": "^6.6.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
@@ -35,9 +43,21 @@
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.1.4",
     "@types/react-dom": "^19.1.2",
-    "prisma": "^6.6.0",
     "tailwindcss": "^4.1.6",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3"
-  }
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.23"
+    },
+    "@prisma/config": {
+      "effect": "^3.22.1",
+      "deepmerge-ts": "^8.0.0"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "homepage": "https://nexora-portal.com/"
 }

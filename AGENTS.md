@@ -31,7 +31,7 @@ This repository (**InstaPay Open Gateway** by **Nexora Agency**) is worked on by
    - Do **not** add `next/font/google` in `src/app/layout.tsx` unless offline/self-hosted fonts are used, because `next build` must succeed without internet access (and inside Docker).
    - `next.config.ts` sets `output: process.env.NEXT_STANDALONE === "true" ? "standalone" : undefined` so `npm run start` works locally while `Dockerfile` builds standalone.
 4. **Windows Prisma Engine Lock Note**:
-   - On Windows, if a running `next dev` / `next start` / `node` process holds `node_modules/.prisma/client/query_engine-windows.dll.node`, `npx prisma generate` may fail with `EPERM: operation not permitted, rename ...`. Stop running Node servers before running `npx prisma generate` or `npx prisma db push`.
+   - On Windows, if a running `next dev` / `next start` / `node` process holds `node_modules/.prisma/client/query_engine-windows.dll.node`, `npx prisma generate` may fail with `EPERM: operation not permitted, rename ...`. Stop running Node servers before running `npx prisma generate` or `npm run db:deploy`.
 5. **Per-Session vs. Global InstaPay Link**:
    - Checkout resolves `effectiveInstapayLink = session.instapayLink || settings.instapayLink || null` in `src/app/api/checkout/[id]/route.ts`. Preserve this precedence and use `normalizeInstapayLink()` in `src/lib/sessions.ts` to block unsafe schemes (`javascript:`, etc.).
 6. **Never Commit Runtime Secrets or Local Artifacts**:
@@ -45,13 +45,32 @@ This repository (**InstaPay Open Gateway** by **Nexora Agency**) is worked on by
    - All bank messages go through `processIncomingPayment()`. Do not add a second matching path.
    - No working secret, password or API key may be hard-coded in the repository. Published values are listed in `src/lib/secrets.ts` and stay refused.
 
+8. **Every Record Belongs to One Merchant**:
+   - Every query on merchant data must filter by `merchantId`, including lookups by id. Take it only from `getMerchantId()` / `getAuth()` (dashboard), `authenticateApiKey()` (API), the device token, or the record itself on public pages. Never from a request body.
+   - Add a case to `src/lib/__tests__/merchants.test.ts` for every new route that reads or changes merchant data.
+   - A merchant that is not `ACTIVE` must be refused everywhere: login, API, phones, checkout, buttons, SMS and Telegram.
+   - `GATEWAY_MODE` (`src/lib/mode.ts`): `single` must keep working alone, with no approval and no contact with Nexora. Operator and signup routes exist only in `hosted`.
+   - Webhooks to merchant addresses go only through `postWebhook()` (`src/lib/outbound.ts`), which blocks private addresses in production.
+9. **Database Changes Are Migrations**:
+   - Change `prisma/schema.prisma`, then add a folder in `prisma/migrations/`. Apply with `npm run db:deploy`. Do not use `prisma db push` on real data, and do not edit a released migration.
+
+10. **Few Comments, Real Documentation**:
+   - Comment only what would look like a mistake without it. Reasons belong in `docs/ARCHITECTURE.md`.
+   - `docs/ar` and `docs/en` are shown at `/docs` and must keep the same pages, sections and examples (`docs.test.ts` checks this). Update both, and `src/lib/openapi.ts`, with every API change.
+11. **Pages and Requests**:
+   - Follow the tokens in `src/app/globals.css`; reuse `src/components/{ui,Shell}.tsx`. Every page is Arabic and English through `t("عربي", "English")`.
+   - Anything that sends a request uses `Button` or `Form` from `ui.tsx`, which block repeated presses.
+   - Every API route is wrapped in `route()` (`src/lib/http.ts`) and answers errors as `{ error, code }`.
+
 ---
 
 ## Architecture Map
 
 | Area | Files | Responsibility |
 | --- | --- | --- |
-| Database | `prisma/schema.prisma`, `prisma/seed.ts`, `src/lib/db.ts` | 9 models (`GatewaySettings`, `ApiKey`, `PaymentSession`, `IncomingSmsLog`, `WebhookDelivery`, `Device`, `DevicePairing`, `BankBalance`, `PayButton`) |
+| Database | `prisma/schema.prisma`, `prisma/seed.ts`, `src/lib/db.ts` | 11 models (`Merchant`, `User`, `GatewaySettings`, `ApiKey`, `PaymentSession`, `IncomingSmsLog`, `WebhookDelivery`, `Device`, `DevicePairing`, `BankBalance`, `PayButton`) |
+| Merchants & Modes | `src/lib/merchants.ts`, `src/lib/mode.ts`, `src/lib/api-auth.ts`, `src/app/api/{signup,platform}/**`, `src/app/{signup,platform}/**` | Accounts, approval, suspension, operator console, single/hosted mode |
+| Deployment | `Dockerfile`, `docker-compose.yml`, `docker-compose.hosted.yml`, `deploy/Caddyfile`, `scripts/*.mjs` | Self-host and hosted setups, database upgrade and backup |
 | Core Engine | `src/lib/sessions.ts`, `src/lib/money.ts`, `src/lib/qr.ts` | Session creation, unique piaster suffixing, expiry, QR generation, URL validation |
 | Verification | `src/lib/sms-parser.ts`, `src/lib/auto-approve.ts`, `src/lib/ocr.ts`, `src/lib/telegram.ts` | Auto-approval limits, Arabic/English bank SMS parser, OpenAI/Gemini Vision OCR adapter, Telegram Bot review alerts |
 | Automation | `src/lib/incoming-payments.ts`, `src/lib/balance.ts`, `src/lib/devices.ts`, `src/lib/jobs.ts`, `src/instrumentation.ts` | Trust rules and matching, balance proof, phone pairing/heartbeat/offline alert, one-minute jobs (expiry, webhook retries, offline check) |
@@ -59,9 +78,12 @@ This repository (**InstaPay Open Gateway** by **Nexora Agency**) is worked on by
 | Payment Buttons | `src/app/api/buttons/**`, `src/app/buy/[id]/page.tsx`, `public/button.js` | Fixed-price reusable links and the website button |
 | Android App | `apps/android/` | Kotlin app: reads chosen bank SMS and notifications, offline queue |
 | WooCommerce | `apps/woocommerce/nexora-instapay-gateway/` | Payment method for classic and block checkout |
-| Security & Webhooks | `src/lib/auth.ts`, `src/lib/secrets.ts`, `src/lib/webhooks.ts` | Signed admin cookie auth, SHA-256 API keys, HMAC-SHA256 webhook signing & delivery logging |
+| Security & Webhooks | `src/lib/auth.ts`, `src/lib/secrets.ts`, `src/lib/webhooks.ts`, `src/lib/outbound.ts` | Signed admin cookie auth, SHA-256 API keys, HMAC-SHA256 webhook signing & delivery logging |
 | Merchant REST API | `src/app/api/v1/sessions/**` | `POST /api/v1/sessions`, `GET /api/v1/sessions`, `GET /api/v1/sessions/[id]`, `POST .../cancel` |
-| Checkout & Webhooks | `src/app/api/checkout/[id]/route.ts`, `src/app/api/webhooks/sms/route.ts`, `src/app/api/webhooks/telegram/route.ts`, `src/app/api/health/route.ts` | Public checkout state/upload, incoming SMS matching, Telegram callback handler, healthcheck |
+| Checkout & Webhooks | `src/app/api/checkout/[id]/route.ts`, `src/app/api/webhooks/{sms,telegram}/[merchantId]/route.ts`, `src/app/api/health/route.ts` | Public checkout state/upload, incoming SMS matching, Telegram callback handler, healthcheck |
 | Admin API | `src/app/api/admin/**` | Login/logout, overview stats, manual payment links, approve/reject, settings, API keys, receipt proxy, webhook resend |
-| UI | `src/app/page.tsx`, `src/app/pay/[id]/page.tsx`, `src/app/dashboard/page.tsx`, `src/components/BrandLogos.tsx` | Landing page, RTL/LTR Checkout UI, Merchant Console & SMS Simulator |
+| Request Protection | `src/middleware.ts`, `src/lib/{http,rate-limit,lock,session-input,receipts}.ts` | Security headers, cross-site refusal, limits, error format, input checks, one-at-a-time work |
+| UI | `src/app/**/page.tsx`, `src/app/dashboard/*Tab.tsx`, `src/components/{ui,Shell,LangProvider,BrandLogos}.tsx`, `src/lib/{lang,client}.ts` | Landing, checkout, dashboard, operator console, shared parts, two languages |
+| Documentation | `docs/**`, `src/app/docs/**`, `src/lib/{docs,openapi}.ts`, `src/app/openapi.json/route.ts` | User guide, API reference, OpenAPI file, internal design |
+| CI | `.github/workflows/ci.yml` | Tests, build, both Docker setups, Android app, plugin syntax |
 | Tests | `src/lib/__tests__/*.test.ts` | Unit and route tests via `tsx --test` (`npm test`) |

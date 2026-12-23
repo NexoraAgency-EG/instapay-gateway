@@ -1,10 +1,6 @@
 <?php
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Sends the customer to the gateway's payment page and completes the order when
- * the gateway reports, with a signed webhook, that the transfer arrived.
- */
 class Nexora_InstaPay_Gateway extends WC_Payment_Gateway {
 	const ID              = 'nexora_instapay';
 	const SECRET_OPTION   = 'nexora_instapay_webhook_secret';
@@ -59,9 +55,6 @@ class Nexora_InstaPay_Gateway extends WC_Payment_Gateway {
 			&& '' !== (string) get_option( self::SECRET_OPTION, '' );
 	}
 
-	// Settings.
-
-	/** Saves the settings, then registers this store's webhook using the API key. */
 	public function save_and_connect() {
 		$this->process_admin_options();
 		$this->init_settings();
@@ -89,14 +82,11 @@ class Nexora_InstaPay_Gateway extends WC_Payment_Gateway {
 		}
 	}
 
-	/** The API key is sent with every request, so plain http is only for local tests. */
 	private function is_safe_address( $url ) {
 		$scheme = wp_parse_url( $url, PHP_URL_SCHEME );
 		$host   = wp_parse_url( $url, PHP_URL_HOST );
 		return 'https' === $scheme || ( 'http' === $scheme && in_array( $host, array( 'localhost', '127.0.0.1' ), true ) );
 	}
-
-	// Checkout.
 
 	public function process_payment( $order_id ) {
 		$order  = wc_get_order( $order_id );
@@ -133,7 +123,6 @@ class Nexora_InstaPay_Gateway extends WC_Payment_Gateway {
 		);
 	}
 
-	/** Asks the gateway directly when the customer returns before the webhook. */
 	public function refresh_order( $order_id ) {
 		$order = wc_get_order( $order_id );
 		if ( ! $order || self::ID !== $order->get_payment_method() || $order->is_paid() ) {
@@ -147,8 +136,6 @@ class Nexora_InstaPay_Gateway extends WC_Payment_Gateway {
 		}
 	}
 
-	// Payment updates.
-
 	public static function receive_webhook() {
 		$payload   = (string) file_get_contents( 'php://input' );
 		$signature = isset( $_SERVER['HTTP_X_INSTAPAY_SIGNATURE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_INSTAPAY_SIGNATURE'] ) ) : '';
@@ -160,7 +147,6 @@ class Nexora_InstaPay_Gateway extends WC_Payment_Gateway {
 		$data       = isset( $event['data'] ) && is_array( $event['data'] ) ? $event['data'] : array();
 		$session_id = isset( $data['sessionId'] ) ? (string) $data['sessionId'] : '';
 		$order      = self::find_order( $session_id );
-		// Not an order of this store, so there is nothing to retry.
 		if ( ! $order ) {
 			wp_send_json( array( 'ok' => true, 'ignored' => true ) );
 		}
@@ -196,7 +182,6 @@ class Nexora_InstaPay_Gateway extends WC_Payment_Gateway {
 		return $order && in_array( $session_id, self::session_ids( $order ), true ) ? $order : null;
 	}
 
-	/** Oldest first; WooCommerce does not promise an order for repeated meta. */
 	private static function session_ids( $order ) {
 		$ids = array();
 		foreach ( $order->get_meta( self::SESSION_META, false ) as $meta ) {
@@ -206,7 +191,6 @@ class Nexora_InstaPay_Gateway extends WC_Payment_Gateway {
 		return array_values( $ids );
 	}
 
-	/** Applies a session's state. Safe to repeat: a paid order is never changed. */
 	private static function apply_status( $order, $session_id, $session ) {
 		if ( $order->is_paid() || $order->has_status( 'refunded' ) ) {
 			return;
@@ -235,7 +219,6 @@ class Nexora_InstaPay_Gateway extends WC_Payment_Gateway {
 		}
 	}
 
-	/** @return array|WP_Error Decoded answer. */
 	private function request( $method, $path, $body = null ) {
 		$response = wp_remote_request(
 			untrailingslashit( $this->get_option( 'gateway_url' ) ) . $path,

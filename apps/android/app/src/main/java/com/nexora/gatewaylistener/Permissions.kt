@@ -21,7 +21,6 @@ object Permissions {
         context.getSystemService(PowerManager::class.java)
             .isIgnoringBatteryOptimizations(context.packageName)
 
-    /** What stops payments from being confirmed, in English for the dashboard. */
     fun problem(context: Context): String? {
         val store = Store.get(context)
         return when {

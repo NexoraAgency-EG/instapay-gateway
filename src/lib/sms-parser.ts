@@ -2,7 +2,6 @@ import { egpToPiasters } from "./money";
 
 export interface ParsedSmsPayment {
   isCredit: boolean;
-  /** Money clearly left the account; used only to keep the known balance current. */
   isDebit: boolean;
   isInstaPayRelated: boolean;
   amountPiasters: number | null;
@@ -15,7 +14,6 @@ export interface ParsedSmsPayment {
 // Every pattern below runs on text that went through normalizeText(), so Arabic
 // is written here in its folded form: ا for أإآ, ي for ى, ه for ة.
 
-/** Money arrived in the merchant's account. A message without one is never a payment. */
 const CREDIT_PATTERN = new RegExp(
   [
     "اضافه|اضيف|ايداع|استلام|استلمت|تحويل وارد|حواله وارده",
@@ -43,7 +41,6 @@ const DEBIT_PATTERN = new RegExp(
   "i"
 );
 
-/** The transfer did not happen, or is a refund: neither is a customer payment. */
 const NOT_A_PAYMENT_PATTERN = new RegExp(
   [
     "لم يتم|لم تتم|لم ينجح|فشل|مرفوض|تم رفض|تعذر|غير ناجح|تم الغاء|استرداد|قيد التنفيذ",
@@ -72,7 +69,6 @@ const AMOUNT_PATTERN = new RegExp(
   "gi"
 );
 const AMOUNT_LABEL_BEFORE = /(?:amount|مبلغ|قيمه)(?: of)?\s*[:\-]?\s*$/i;
-/** Labels of figures that are not the transferred amount (balance, fees, limits). */
 const BALANCE_LABEL = /رصيد|balance/i;
 const OTHER_FIGURE_LABEL = /رصيد|متاح|رسوم|عموله|حد اقصي|balance|available|fees?\b|charge|limit/i;
 
@@ -92,11 +88,6 @@ function normalizeText(input: string): string {
     .trim();
 }
 
-/**
- * Returns the transferred amount and the account balance. Fees and limits are
- * skipped. When several different figures could be the one asked for the result
- * is null, so no order is confirmed on a guess.
- */
 function extractFigures(text: string): { amount: number | null; balance: number | null } {
   const labelled = new Set<number>();
   const plain = new Set<number>();
@@ -123,8 +114,6 @@ function extractReference(text: string): string | null {
   const patterns: RegExp[] = [
     /(?:\b(?:ref(?:erence)?|rrn|txn|tx|id)\b|رقم مرجعي|المرجعي|مرجع|رقم العمليه)\s*(?:no\.?|number|#|:|-)?\s*[:\-]?\s*(?=[A-Z]*\d)([A-Z0-9]{6,24})\b/i,
     /\b(IPN(?=[A-Z]*\d)[A-Z0-9]{5,20})\b/i,
-    // Bare number, but never an Egyptian mobile: a payer's phone repeats across
-    // payments and would make the second one look like a duplicate.
     /\b(?!01\d{9}\b)(\d{10,16})\b/,
   ];
   for (const pattern of patterns) {
@@ -134,10 +123,6 @@ function extractReference(text: string): string | null {
   return null;
 }
 
-/**
- * Parses Egyptian bank & InstaPay/IPN SMS or push notifications in Arabic & English.
- * Fails closed: anything not clearly an incoming, completed transfer is not a credit.
- */
 export function parseIncomingPaymentMessage(rawText: string, sender = ""): ParsedSmsPayment {
   const text = normalizeText(rawText);
   const withSender = `${normalizeText(sender)} ${text}`.toLowerCase();

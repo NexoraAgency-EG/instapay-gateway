@@ -20,7 +20,6 @@ object MessageFilter {
     fun mayForward(text: String): Boolean =
         DIGIT.containsMatchIn(text) && MONEY.containsMatchIn(text) && !SECRET.containsMatchIn(text)
 
-    /** Same rule as the gateway: whole name, ignoring case and extra spaces. */
     fun isChosen(sender: String, chosen: Set<String>): Boolean {
         val key = normalize(sender)
         return key.isNotEmpty() && chosen.any { normalize(it) == key }

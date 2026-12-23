@@ -34,6 +34,7 @@ export async function sendTelegramReviewNotification(
   try {
     const res = await fetch(`https://api.telegram.org/bot${params.botToken}/sendMessage`, {
       method: "POST",
+      signal: AbortSignal.timeout(8000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: params.chatId,
@@ -63,6 +64,7 @@ export async function sendTelegramText(
   try {
     const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
       method: "POST",
+      signal: AbortSignal.timeout(8000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: chatId, text }),
     });
@@ -72,13 +74,10 @@ export async function sendTelegramText(
   }
 }
 
-/**
- * Points the bot at this gateway together with the secret token that the webhook
- * route requires. Returns an error message for the dashboard, or null on success.
- */
 export async function registerTelegramWebhook(
   botToken: string,
-  appUrl: string | undefined
+  appUrl: string | undefined,
+  merchantId: string
 ): Promise<string | null> {
   if (!appUrl?.startsWith("https://")) {
     return "Telegram buttons need APP_URL to be a public https:// address.";
@@ -86,9 +85,10 @@ export async function registerTelegramWebhook(
   try {
     const res = await fetch(`https://api.telegram.org/bot${botToken}/setWebhook`, {
       method: "POST",
+      signal: AbortSignal.timeout(8000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        url: `${appUrl.replace(/\/+$/, "")}/api/webhooks/telegram`,
+        url: `${appUrl.replace(/\/+$/, "")}/api/webhooks/telegram/${merchantId}`,
         secret_token: telegramWebhookSecret(botToken),
         allowed_updates: ["callback_query"],
       }),
@@ -109,6 +109,7 @@ export async function answerTelegramCallback(
   try {
     await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
       method: "POST",
+      signal: AbortSignal.timeout(8000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         callback_query_id: callbackQueryId,
@@ -117,7 +118,6 @@ export async function answerTelegramCallback(
       }),
     });
   } catch {
-    // Non-fatal
   }
 }
 
@@ -130,6 +130,7 @@ export async function editTelegramMessageText(
   try {
     await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
       method: "POST",
+      signal: AbortSignal.timeout(8000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: chatId,
@@ -139,7 +140,6 @@ export async function editTelegramMessageText(
       }),
     });
   } catch {
-    // Non-fatal
   }
 }
 

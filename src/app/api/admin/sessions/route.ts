@@ -1,58 +1,28 @@
-import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { gatewayUrl } from "@/lib/api-session";
+import { getMerchantId } from "@/lib/auth";
+import { HttpError, readJson, route, tooMany } from "@/lib/http";
 import { piastersToEgp } from "@/lib/money";
+import { isLimited } from "@/lib/rate-limit";
+import { parseSessionFields } from "@/lib/session-input";
 import { createPaymentSession } from "@/lib/sessions";
 
-export async function POST(req: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    const body = (await req.json()) as {
-      amount?: number;
-      title?: string;
-      description?: string;
-      instapayLink?: string;
-      orderRef?: string;
-      customerName?: string;
-      customerEmail?: string;
-      isPaymentLink?: boolean;
-      expiryMinutes?: number;
-    };
-
-    if (typeof body.amount !== "number" || !Number.isFinite(body.amount) || body.amount <= 0) {
-      return NextResponse.json({ error: "Positive amount (EGP) is required" }, { status: 400 });
-    }
-    if (!body.title?.trim()) {
-      return NextResponse.json({ error: "Title is required" }, { status: 400 });
-    }
-
-    const session = await createPaymentSession({
-      amountEgp: body.amount,
-      title: body.title,
-      description: body.description,
-      instapayLink: body.instapayLink,
-      orderRef: body.orderRef,
-      customerName: body.customerName,
-      customerEmail: body.customerEmail,
-      isPaymentLink: Boolean(body.isPaymentLink),
-      expiryMinutes: body.expiryMinutes,
-    });
-
-    const baseUrl = process.env.APP_URL || req.nextUrl.origin;
-    return NextResponse.json(
-      {
-        id: session.id,
-        checkoutUrl: `${baseUrl}/pay/${session.id}`,
-        payableAmount: piastersToEgp(session.payablePiasters),
-      },
-      { status: 201 }
-    );
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to create session" },
-      { status: 400 }
-    );
-  }
-}
+export const POST = route(async (req) => {
+  const merchantId = await getMerchantId(req);
+  if (!merchantId) throw new HttpError(401, "unauthorized", "Unauthorized");
+  if (isLimited(`links:${merchantId}`, 60, 60_000)) throw tooMany();
+  const body = await readJson(req);
+  const session = await createPaymentSession({
+    ...parseSessionFields(body),
+    merchantId,
+    isPaymentLink: Boolean(body.isPaymentLink),
+  });
+  return NextResponse.json(
+    {
+      id: session.id,
+      checkoutUrl: `${gatewayUrl(req)}/pay/${session.id}`,
+      payableAmount: piastersToEgp(session.payablePiasters),
+    },
+    { status: 201 }
+  );
+});

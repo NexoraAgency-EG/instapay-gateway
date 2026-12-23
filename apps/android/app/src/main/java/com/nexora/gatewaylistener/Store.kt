@@ -22,10 +22,8 @@ data class QueuedMessage(
     val receivedAt: Long,
 )
 
-/** Settings and the outbox. Messages stay here until the gateway accepts them. */
 class Store private constructor(context: Context) :
     SQLiteOpenHelper(context, "listener.db", null, 1) {
-
     private val prefs = context.getSharedPreferences("listener", Context.MODE_PRIVATE)
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -37,8 +35,6 @@ class Store private constructor(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-
-    // Connection
 
     val gateway: String? get() = prefs.getString("gateway", null)
     val token: String? get() = prefs.getString("token", null)?.let { runCatching { decrypt(it) }.getOrNull() }
@@ -64,8 +60,6 @@ class Store private constructor(context: Context) :
         prefs.edit().remove("gateway").remove("token").remove("revoked").commit()
     }
 
-    // Chosen banks
-
     var appPackages: Set<String>
         get() = prefs.getStringSet("apps", emptySet())!!.toSet()
         set(value) = prefs.edit().putStringSet("apps", value).apply()
@@ -74,7 +68,6 @@ class Store private constructor(context: Context) :
         get() = prefs.getStringSet("senders", emptySet())!!.toSet()
         set(value) = prefs.edit().putStringSet("senders", value).apply()
 
-    /** Names, never phone numbers, that sent an SMS since install: choices for the picker. */
     val seenSenders: Set<String> get() = prefs.getStringSet("seen_senders", emptySet())!!.toSet()
 
     @Synchronized
@@ -83,12 +76,6 @@ class Store private constructor(context: Context) :
         prefs.edit().putStringSet("seen_senders", seenSenders + sender).apply()
     }
 
-    // Outbox
-
-    /**
-     * Queues a message once. A repeat of the same text within ten minutes is an
-     * updated notification, not a second transfer.
-     */
     @Synchronized
     fun enqueue(source: String, sender: String, message: String, receivedAt: Long, stamp: Long): Boolean {
         val now = System.currentTimeMillis()

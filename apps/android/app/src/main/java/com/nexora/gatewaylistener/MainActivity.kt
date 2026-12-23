@@ -73,8 +73,6 @@ class MainActivity : Activity() {
         text(R.id.last_sent, getString(R.string.last_sent, if (last == 0L) getString(R.string.never) else DateUtils.getRelativeTimeSpanString(last)))
     }
 
-    // Pairing
-
     private fun handleLink(intent: Intent) {
         intent.data?.toString()?.let(::askToPair)
     }
@@ -140,11 +138,8 @@ class MainActivity : Activity() {
             .show()
     }
 
-    // Permissions
-
     private fun requestSms() {
         val asked = getPreferences(MODE_PRIVATE)
-        // After a second refusal Android ignores the request, so open its settings instead.
         if (asked.getBoolean("sms", false) && !shouldShowRequestPermissionRationale(Manifest.permission.RECEIVE_SMS)) {
             return open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, ownUri())
         }
@@ -152,7 +147,6 @@ class MainActivity : Activity() {
         requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), 1)
     }
 
-    // The app exists to deliver payment messages promptly, which is what the exemption is for.
     @SuppressLint("BatteryLife")
     private fun requestBackground() =
         open(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, ownUri())
@@ -163,8 +157,6 @@ class MainActivity : Activity() {
         runCatching { startActivity(Intent(action, data)) }
             .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
     }
-
-    // Banks
 
     private fun chooseApps() {
         val messengers = AppTrust.messengers(this)
@@ -207,8 +199,6 @@ class MainActivity : Activity() {
     private fun appLabel(name: String): String = runCatching {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(name, 0)).toString()
     }.getOrDefault(name)
-
-    // Views
 
     private fun button(id: Int, action: () -> Unit) =
         findViewById<Button>(id).setOnClickListener { action() }
