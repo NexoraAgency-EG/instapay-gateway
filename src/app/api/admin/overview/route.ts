@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { piastersToEgp } from "@/lib/money";
+import { OFFLINE_AFTER_MS } from "@/lib/devices";
 import { expireStaleSessions, getOrCreateSettings } from "@/lib/sessions";
 
 export async function GET() {
@@ -11,7 +12,7 @@ export async function GET() {
 
   await expireStaleSessions();
 
-  const [settings, sessions, smsLogs, webhooks, apiKeys] = await Promise.all([
+  const [settings, sessions, smsLogs, webhooks, apiKeys, devices, balances, payButtons] = await Promise.all([
     getOrCreateSettings(),
     prisma.paymentSession.findMany({
       orderBy: { createdAt: "desc" },
@@ -28,6 +29,9 @@ export async function GET() {
     prisma.apiKey.findMany({
       orderBy: { createdAt: "desc" },
     }),
+    prisma.device.findMany({ orderBy: { createdAt: "desc" } }),
+    prisma.bankBalance.findMany({ orderBy: { sender: "asc" } }),
+    prisma.payButton.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
   ]);
 
   const paidSessions = sessions.filter((s) => s.status === "PAID");
@@ -61,6 +65,12 @@ export async function GET() {
       parsedAmountEgp: l.parsedAmountPiasters !== null ? piastersToEgp(l.parsedAmountPiasters) : null,
     })),
     webhooks,
+    devices: devices.map(({ tokenHash: _tokenHash, ...d }) => ({
+      ...d,
+      online: Date.now() - d.lastSeenAt.getTime() < OFFLINE_AFTER_MS,
+    })),
+    balances,
+    payButtons: payButtons.map((b) => ({ ...b, amountEgp: piastersToEgp(b.amountPiasters) })),
     apiKeys: apiKeys.map((k) => ({
       id: k.id,
       name: k.name,

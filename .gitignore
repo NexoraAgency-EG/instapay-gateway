@@ -1,4 +1,5 @@
 node_modules
+apps/woocommerce/*.zip
 .next
 out
 .env

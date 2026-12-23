@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مستقبل المدفوعات</string>
+    <string name="not_connected">الموبايل مش مربوط</string>
+    <string name="connect_help">افتح لوحة التحكم على الكمبيوتر، دوس Connect a Phone، وصوّر الكود بكاميرا الموبايل. أو الصق الرابط هنا:</string>
+    <string name="link_hint">رابط الربط</string>
+    <string name="connect">اربط</string>
+    <string name="connecting">بنربط…</string>
+    <string name="bad_link">الرابط مش صحيح. انسخه تاني من لوحة التحكم.</string>
+    <string name="needs_https">لازم عنوان البوابة يبدأ بـ https.</string>
+    <string name="confirm_pair_title">تربط الموبايل بالعنوان ده؟</string>
+    <string name="confirm_pair">%1$s\n\nرسائل البنك اللي تختارها هتتبعت للعنوان ده. كمّل بس لو ده عنوان البوابة بتاعتك.</string>
+    <string name="cancel">إلغاء</string>
+    <string name="save">حفظ</string>
+    <string name="connected_to">مربوط بـ %1$s</string>
+    <string name="server_unreachable">مقدرناش نوصل للبوابة. اتأكد من النت وجرّب تاني.</string>
+    <string name="revoked">البوابة فصلت الموبايل ده. اربطه من جديد.</string>
+    <string name="permissions">الصلاحيات</string>
+    <string name="permissions_ok">كل الصلاحيات جاهزة.</string>
+    <string name="allow_sms">اسمح بقراءة رسائل SMS الجديدة</string>
+    <string name="allow_notifications">اسمح بقراءة إشعارات تطبيق البنك</string>
+    <string name="allow_battery">خلّي التطبيق يشتغل في الخلفية</string>
+    <string name="restricted_help">لو الإعداد مقفول: افتح معلومات التطبيق، دوس على النقط التلاتة، واختار السماح بالإعدادات المقيدة.</string>
+    <string name="banks">البنك</string>
+    <string name="banks_help">التطبيق بيبعت رسائل التحويل من اللي تختاره هنا بس. إشعار تطبيق البنك أأمن من الـSMS، فاختاره لو بيظهر فيه المبلغ.</string>
+    <string name="choose_apps">اختار تطبيق البنك</string>
+    <string name="choose_senders">اختار اسم رسائل البنك</string>
+    <string name="add_sender">اكتب اسم زي ما بيظهر في الرسائل</string>
+    <string name="chosen">المختار: %1$s</string>
+    <string name="none_chosen">لسه ماخترتش بنك.</string>
+    <string name="status">الحالة</string>
+    <string name="queued">مستني يتبعت: %1$d</string>
+    <string name="last_sent">آخر رسالة اتبعتت: %1$s</string>
+    <string name="never">لسه مفيش</string>
+    <string name="check_now">اختبر الاتصال</string>
+    <string name="check_ok">الاتصال سليم.</string>
+    <string name="disconnect">افصل الموبايل</string>
+    <string name="disconnect_confirm">الدفع مش هيتأكد تلقائيًا من الموبايل ده. تفصله؟</string>
+</resources>

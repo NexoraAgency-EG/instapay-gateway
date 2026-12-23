@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingBottom="32dp">
+        <TextView android:id="@+id/connection" style="@style/Heading" />
+        <TextView android:id="@+id/message" style="@style/Body" android:textColor="#B45309" android:visibility="gone" />
+        <LinearLayout android:id="@+id/pairing" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView style="@style/Body" android:text="@string/connect_help" />
+            <EditText android:id="@+id/link" style="@style/Action" android:hint="@string/link_hint" android:inputType="textUri" android:textDirection="ltr" android:importantForAutofill="no" />
+            <Button android:id="@+id/connect" style="@style/Action" android:text="@string/connect" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/paired" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView style="@style/Heading" android:text="@string/permissions" />
+        <TextView android:id="@+id/permissions_ok" style="@style/Body" android:text="@string/permissions_ok" />
+        <Button android:id="@+id/allow_sms" style="@style/Action" android:text="@string/allow_sms" />
+        <Button android:id="@+id/allow_notifications" style="@style/Action" android:text="@string/allow_notifications" />
+        <TextView android:id="@+id/restricted_help" style="@style/Body" android:text="@string/restricted_help" />
+        <Button android:id="@+id/allow_battery" style="@style/Action" android:text="@string/allow_battery" />
+        <TextView style="@style/Heading" android:text="@string/banks" />
+        <TextView style="@style/Body" android:text="@string/banks_help" />
+        <TextView android:id="@+id/chosen" style="@style/Body" android:textColor="#0F172A" />
+        <Button android:id="@+id/choose_apps" style="@style/Action" android:text="@string/choose_apps" />
+        <Button android:id="@+id/choose_senders" style="@style/Action" android:text="@string/choose_senders" />
+        <TextView style="@style/Heading" android:text="@string/status" />
+        <TextView android:id="@+id/queued" style="@style/Body" />
+        <TextView android:id="@+id/last_sent" style="@style/Body" />
+        <Button android:id="@+id/check_now" style="@style/Action" android:text="@string/check_now" />
+        <Button android:id="@+id/disconnect" style="@style/Action" android:text="@string/disconnect" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

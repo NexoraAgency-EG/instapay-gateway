@@ -8,6 +8,7 @@ import { generateInstaPayQrDataUrl } from "@/lib/qr";
 import { extractReceiptWithOcr } from "@/lib/ocr";
 import { sendTelegramReviewNotification } from "@/lib/telegram";
 import { dispatchSessionWebhook } from "@/lib/webhooks";
+import { amountReviewReason } from "@/lib/auto-approve";
 import { expireStaleSessions, getOrCreateSettings, markSessionPaid } from "@/lib/sessions";
 
 const UPLOADS_DIR = path.join(process.cwd(), "data", "uploads");
@@ -144,6 +145,7 @@ export async function POST(
             settings.autoApproveOnOcrMatch &&
             ocr.amountMatchesExpected &&
             ocr.extractedRef !== null &&
+            amountReviewReason(session.payablePiasters, settings.maxAutoApprovePiasters) === null &&
             (await prisma.paymentSession.count({
               where: { transactionRef: ocr.extractedRef, status: "PAID" },
             })) === 0;

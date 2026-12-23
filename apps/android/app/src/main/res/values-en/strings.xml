@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gateway Listener</string>
+    <string name="not_connected">Phone not connected</string>
+    <string name="connect_help">Open the dashboard on your computer, press Connect a Phone, and scan the code with this phone\'s camera. Or paste the link here:</string>
+    <string name="link_hint">Pairing link</string>
+    <string name="connect">Connect</string>
+    <string name="connecting">Connecting…</string>
+    <string name="bad_link">This link is not valid. Copy it again from the dashboard.</string>
+    <string name="needs_https">The gateway address must start with https.</string>
+    <string name="confirm_pair_title">Connect to this address?</string>
+    <string name="confirm_pair">%1$s\n\nThe bank messages you choose will be sent there. Continue only if this is your own gateway.</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="connected_to">Connected to %1$s</string>
+    <string name="server_unreachable">Could not reach the gateway. Check the internet connection and try again.</string>
+    <string name="revoked">The gateway disconnected this phone. Connect it again.</string>
+    <string name="permissions">Permissions</string>
+    <string name="permissions_ok">All permissions are ready.</string>
+    <string name="allow_sms">Allow reading new SMS</string>
+    <string name="allow_notifications">Allow reading bank app notifications</string>
+    <string name="allow_battery">Keep running in the background</string>
+    <string name="restricted_help">If the setting is locked: open App info, tap the three dots, and choose Allow restricted settings.</string>
+    <string name="banks">Your bank</string>
+    <string name="banks_help">Only transfer messages from what you choose here are sent. A bank app notification is safer than SMS, so choose the app if its notification shows the amount.</string>
+    <string name="choose_apps">Choose the bank app</string>
+    <string name="choose_senders">Choose the bank SMS name</string>
+    <string name="add_sender">Type a name as it appears in Messages</string>
+    <string name="chosen">Chosen: %1$s</string>
+    <string name="none_chosen">No bank chosen yet.</string>
+    <string name="status">Status</string>
+    <string name="queued">Waiting to send: %1$d</string>
+    <string name="last_sent">Last message sent: %1$s</string>
+    <string name="never">none yet</string>
+    <string name="check_now">Test the connection</string>
+    <string name="check_ok">The connection works.</string>
+    <string name="disconnect">Disconnect this phone</string>
+    <string name="disconnect_confirm">Payments will no longer be confirmed from this phone. Disconnect it?</string>
+</resources>

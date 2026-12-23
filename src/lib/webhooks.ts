@@ -80,17 +80,76 @@ export async function dispatchSessionWebhook(
     },
   };
 
-  const payloadString = JSON.stringify(payloadObj);
-  const signature = signWebhookPayload(payloadString, session.apiKey.webhookSecret);
+  const payload = JSON.stringify(payloadObj);
+  const result = await sendWebhook(targetUrl, event, payload, session.apiKey.webhookSecret);
+  await prisma.webhookDelivery.create({
+    data: {
+      sessionId: session.id,
+      event,
+      targetUrl,
+      payload,
+      ...result,
+      nextAttemptAt: result.delivered ? null : nextAttempt(1),
+    },
+  });
+}
 
-  let statusCode: number | null = null;
-  let responseBody: string | null = null;
-  let delivered = false;
+/** Waits after the 1st, 2nd, ... failed attempt. About nine hours in total. */
+const RETRY_DELAYS_MINUTES = [1, 5, 30, 120, 360];
 
+function nextAttempt(attemptsMade: number): Date | null {
+  const minutes = RETRY_DELAYS_MINUTES[attemptsMade - 1];
+  return minutes === undefined ? null : new Date(Date.now() + minutes * 60_000);
+}
+
+/**
+ * Sends failed webhooks again. The payload, and so the event id, stays the same,
+ * which lets the receiver ignore an event it already handled.
+ */
+export async function retryDueWebhooks(): Promise<number> {
+  const due = await prisma.webhookDelivery.findMany({
+    where: { nextAttemptAt: { lte: new Date() } },
+    include: { session: { include: { apiKey: true } } },
+    orderBy: { nextAttemptAt: "asc" },
+    take: 20,
+  });
+
+  await Promise.all(
+    due.map(async (delivery) => {
+      // Claim it first so two servers never send the same retry.
+      const { count } = await prisma.webhookDelivery.updateMany({
+        where: { id: delivery.id, nextAttemptAt: delivery.nextAttemptAt },
+        data: { nextAttemptAt: null },
+      });
+      const apiKey = delivery.session.apiKey;
+      if (count === 0 || !apiKey?.webhookUrl) return;
+
+      // The merchant may have corrected the address since the first attempt.
+      const result = await sendWebhook(
+        apiKey.webhookUrl,
+        delivery.event,
+        delivery.payload,
+        apiKey.webhookSecret
+      );
+      const attempts = delivery.attempts + 1;
+      await prisma.webhookDelivery.update({
+        where: { id: delivery.id },
+        data: {
+          ...result,
+          targetUrl: apiKey.webhookUrl,
+          attempts,
+          nextAttemptAt: result.delivered ? null : nextAttempt(attempts),
+        },
+      });
+    })
+  );
+  return due.length;
+}
+
+async function sendWebhook(url: string, event: string, payload: string, secret: string) {
+  const signature = signWebhookPayload(payload, secret);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(targetUrl, {
+    const res = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -98,29 +157,17 @@ export async function dispatchSessionWebhook(
         "X-InstaPay-Event": event,
         "X-InstaPay-Signature": signature,
       },
-      body: payloadString,
-      signal: controller.signal,
+      body: payload,
+      // Following a redirect would turn this into an empty GET that looks delivered.
+      redirect: "manual",
+      signal: AbortSignal.timeout(8000),
     });
-    clearTimeout(timer);
-    statusCode = res.status;
-    responseBody = (await res.text()).slice(0, 1000);
-    delivered = res.ok;
+    const responseBody = (await res.text()).slice(0, 1000);
+    return { signature, statusCode: res.status, responseBody, delivered: res.ok };
   } catch (err) {
-    responseBody = err instanceof Error ? err.message : "Network error";
+    const responseBody = err instanceof Error ? err.message : "Network error";
+    return { signature, statusCode: null, responseBody, delivered: false };
   }
-
-  await prisma.webhookDelivery.create({
-    data: {
-      sessionId: session.id,
-      event,
-      targetUrl,
-      payload: payloadString,
-      signature,
-      statusCode,
-      responseBody,
-      delivered,
-    },
-  });
 }
 
 function safeJsonParse(input: string): unknown {

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { NextRequest } from "next/server";
+import { isAllowedSender, parseSenderList } from "../auto-approve";
 import { parseIncomingPaymentMessage } from "../sms-parser";
 import {
   PUBLISHED_SMS_SECRET,
@@ -53,6 +54,16 @@ describe("bank SMS direction and amount", () => {
   });
 });
 
+describe("allowed SMS senders", () => {
+  it("cleans the list and matches whole names only", () => {
+    const list = parseSenderList(" CIB-EG,  cib-eg ، e&  money\n\nBanK-AlAhly,");
+    assert.deepEqual(list, ["CIB-EG", "e& money", "BanK-AlAhly"]);
+    assert.equal(isAllowedSender("E& Money", list), true);
+    assert.equal(isAllowedSender("CIB", list), false);
+    assert.equal(isAllowedSender("", list), false);
+  });
+});
+
 describe("admin configuration in production", () => {
   const env = process.env as Record<string, string | undefined>;
   const saved = { ...env };
@@ -93,6 +104,7 @@ describe("payment confirmation routes", () => {
   const realFetch = globalThis.fetch;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ipg-test-"));
   let ocrReply: Record<string, unknown> = {};
+  const telegramMessages: string[] = [];
 
   let prisma: typeof import("../db").prisma;
   let sessions: typeof import("../sessions");
@@ -104,7 +116,10 @@ describe("payment confirmation routes", () => {
     process.env.DATABASE_URL = `file:${path.join(tmp, "test.db").replace(/\\/g, "/")}`;
     execSync("npx prisma db push --skip-generate", { cwd: repoRoot, stdio: "pipe" });
     // No test may reach a real service; the OCR provider is answered locally.
-    globalThis.fetch = async (input) => {
+    globalThis.fetch = async (input, init) => {
+      if (String(input).endsWith("/sendMessage")) {
+        telegramMessages.push(JSON.parse(String(init?.body)).text);
+      }
       const isOcr = String(input).includes("api.openai.com");
       const content = JSON.stringify(ocrReply);
       return Response.json(isOcr ? { choices: [{ message: { content } }] } : { ok: true });
@@ -121,7 +136,7 @@ describe("payment confirmation routes", () => {
     globalThis.fetch = realFetch;
     process.chdir(repoRoot);
     await prisma.$disconnect();
-    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
   beforeEach(async () => {
@@ -139,12 +154,36 @@ describe("payment confirmation routes", () => {
       body: JSON.stringify(body),
       headers,
     });
-  const sendSms = (message: string, secret: string) =>
-    smsRoute.POST(
-      post("/api/webhooks/sms", { sender: "NBE", message }, { "x-webhook-secret": secret })
+  const sendSms = (message: string, secret: string, sender: string | undefined = "NBE") =>
+    smsRoute.POST(post("/api/webhooks/sms", { sender, message }, { "x-webhook-secret": secret }));
+  /** Pays a new order by SMS from `sender` and returns the outcome. */
+  const payBySms = async (amountEgp: number, sender: string, withSender = true) => {
+    const session = await sessions.createPaymentSession({ amountEgp, title: "Order" });
+    const { smsWebhookSecret } = await sessions.getOrCreateSettings();
+    const res = await smsRoute.POST(
+      post(
+        "/api/webhooks/sms",
+        {
+          ...(withSender ? { sender } : {}),
+          message: `تم استلام مبلغ ${egp(session.payablePiasters)} جنيه رقم العملية ${Date.now()}${Math.floor(Math.random() * 90 + 10)}`,
+        },
+        { "x-webhook-secret": smsWebhookSecret }
+      )
     );
+    return { session, result: (await res.json()).status, status: await status(session.id) };
+  };
+  const configure = async (data: {
+    allowedSmsSenders?: string;
+    maxAutoApprovePiasters?: number | null;
+    telegramBotToken?: string;
+    telegramChatId?: string;
+  }) => {
+    await sessions.getOrCreateSettings();
+    await prisma.gatewaySettings.update({ where: { id: "default" }, data });
+  };
 
   it("gives each install its own SMS secret and refuses the published one", async () => {
+    await configure({ allowedSmsSenders: "NBE" });
     const session = await sessions.createPaymentSession({ amountEgp: 200, title: "Order" });
     const message = `تم استلام مبلغ ${egp(session.payablePiasters)} جنيه رقم العملية 501087662186`;
 
@@ -173,6 +212,43 @@ describe("payment confirmation routes", () => {
       smsWebhookSecret
     );
     assert.equal(await status(session.id), "PENDING");
+  });
+
+  it("holds every SMS match for review until a bank sender is allowed", async () => {
+    assert.equal((await payBySms(100, "NBE")).status, "UNDER_REVIEW");
+    await configure({ allowedSmsSenders: "CIB-EG, BanK-AlAhly" });
+    assert.equal((await payBySms(100, "bank-alahly ")).status, "PAID");
+  });
+
+  it("leaves an order untouched when the SMS sender is not allowed", async () => {
+    await configure({ allowedSmsSenders: "CIB-EG" });
+    for (const [sender, withSender] of [["CIB-EG2", true], ["CIB", true], ["01012345678", true], ["", false]] as const) {
+      const outcome = await payBySms(100, sender, withSender);
+      assert.equal(outcome.result, "UNTRUSTED_SENDER");
+      assert.equal(outcome.status, "PENDING");
+    }
+  });
+
+  it("holds amounts above the limit and tells the merchant why", async () => {
+    await configure({
+      allowedSmsSenders: "NBE",
+      maxAutoApprovePiasters: 50050,
+      telegramBotToken: BOT_TOKEN,
+      telegramChatId: CHAT_ID,
+    });
+    const atLimit = await sessions.createPaymentSession({ amountEgp: 500.5, title: "Order" });
+    const { smsWebhookSecret } = await sessions.getOrCreateSettings();
+    await sendSms("تم استلام مبلغ 500.50 جنيه رقم العملية 501087662201", smsWebhookSecret);
+    assert.equal(await status(atLimit.id), "PAID");
+
+    telegramMessages.length = 0;
+    const above = await payBySms(501, "NBE");
+    assert.equal(above.status, "UNDER_REVIEW");
+    assert.equal(telegramMessages.length, 1);
+    assert.match(telegramMessages[0], /500\.50 EGP auto-approve limit/);
+
+    await configure({ maxAutoApprovePiasters: null });
+    assert.equal((await payBySms(5000, "NBE")).status, "PAID");
   });
 
   it("accepts Telegram approvals only with the secret and from the merchant chat", async () => {
@@ -251,5 +327,8 @@ describe("payment confirmation routes", () => {
     assert.equal(await submit(0, null), "UNDER_REVIEW");
     assert.equal(await submit(0, "501087662186"), "PAID");
     assert.equal(await submit(0, "501087662186"), "UNDER_REVIEW");
+
+    await configure({ maxAutoApprovePiasters: 10000 });
+    assert.equal(await submit(0, "501087662187"), "UNDER_REVIEW");
   });
 });

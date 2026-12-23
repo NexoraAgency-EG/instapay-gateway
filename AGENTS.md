@@ -39,6 +39,10 @@ This repository (**InstaPay Open Gateway** by **Nexora Agency**) is worked on by
 7. **Payment Confirmation Fails Closed**:
    - Change session status to paid/rejected only through `markSessionPaid()` / `markSessionRejected()` in `src/lib/sessions.ts`; both are atomic and never reverse a `PAID` session.
    - The SMS parser must ignore anything not clearly an incoming, completed transfer. Add a test for every new bank wording.
+   - Automatic approval must respect `allowedSmsSenders` and `maxAutoApprovePiasters` (`src/lib/auto-approve.ts`). An empty sender list means review, never approval.
+   - Only two proofs may exceed `maxAutoApprovePiasters`: a notification from a bank app chosen on a paired phone, and an SMS whose balance continues the last proven one (`src/lib/balance.ts`). Never learn a balance from an unproven message, not even after a person approves the payment.
+   - Notifications of messaging, mail and browser apps are never trusted. Keep `AppTrust.kt` and `SHOWS_OTHERS_TEXT` in `src/lib/incoming-payments.ts` in step.
+   - All bank messages go through `processIncomingPayment()`. Do not add a second matching path.
    - No working secret, password or API key may be hard-coded in the repository. Published values are listed in `src/lib/secrets.ts` and stay refused.
 
 ---
@@ -47,9 +51,14 @@ This repository (**InstaPay Open Gateway** by **Nexora Agency**) is worked on by
 
 | Area | Files | Responsibility |
 | --- | --- | --- |
-| Database | `prisma/schema.prisma`, `prisma/seed.ts`, `src/lib/db.ts` | 5 models (`GatewaySettings`, `ApiKey`, `PaymentSession`, `IncomingSmsLog`, `WebhookDelivery`) |
+| Database | `prisma/schema.prisma`, `prisma/seed.ts`, `src/lib/db.ts` | 9 models (`GatewaySettings`, `ApiKey`, `PaymentSession`, `IncomingSmsLog`, `WebhookDelivery`, `Device`, `DevicePairing`, `BankBalance`, `PayButton`) |
 | Core Engine | `src/lib/sessions.ts`, `src/lib/money.ts`, `src/lib/qr.ts` | Session creation, unique piaster suffixing, expiry, QR generation, URL validation |
-| Verification | `src/lib/sms-parser.ts`, `src/lib/ocr.ts`, `src/lib/telegram.ts` | Arabic/English bank SMS parser, OpenAI/Gemini Vision OCR adapter, Telegram Bot review alerts |
+| Verification | `src/lib/sms-parser.ts`, `src/lib/auto-approve.ts`, `src/lib/ocr.ts`, `src/lib/telegram.ts` | Auto-approval limits, Arabic/English bank SMS parser, OpenAI/Gemini Vision OCR adapter, Telegram Bot review alerts |
+| Automation | `src/lib/incoming-payments.ts`, `src/lib/balance.ts`, `src/lib/devices.ts`, `src/lib/jobs.ts`, `src/instrumentation.ts` | Trust rules and matching, balance proof, phone pairing/heartbeat/offline alert, one-minute jobs (expiry, webhook retries, offline check) |
+| Phone API | `src/app/api/device/**`, `src/app/pair/page.tsx` | One-time pairing, bank messages, heartbeat |
+| Payment Buttons | `src/app/api/buttons/**`, `src/app/buy/[id]/page.tsx`, `public/button.js` | Fixed-price reusable links and the website button |
+| Android App | `apps/android/` | Kotlin app: reads chosen bank SMS and notifications, offline queue |
+| WooCommerce | `apps/woocommerce/nexora-instapay-gateway/` | Payment method for classic and block checkout |
 | Security & Webhooks | `src/lib/auth.ts`, `src/lib/secrets.ts`, `src/lib/webhooks.ts` | Signed admin cookie auth, SHA-256 API keys, HMAC-SHA256 webhook signing & delivery logging |
 | Merchant REST API | `src/app/api/v1/sessions/**` | `POST /api/v1/sessions`, `GET /api/v1/sessions`, `GET /api/v1/sessions/[id]`, `POST .../cancel` |
 | Checkout & Webhooks | `src/app/api/checkout/[id]/route.ts`, `src/app/api/webhooks/sms/route.ts`, `src/app/api/webhooks/telegram/route.ts`, `src/app/api/health/route.ts` | Public checkout state/upload, incoming SMS matching, Telegram callback handler, healthcheck |
