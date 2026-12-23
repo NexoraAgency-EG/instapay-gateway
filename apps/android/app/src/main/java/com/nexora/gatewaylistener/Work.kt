@@ -18,7 +18,6 @@ import java.util.concurrent.TimeUnit
 object Work {
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** Schedules a guaranteed delivery, then tries right away on this thread. */
     fun sendSoon(context: Context) {
         val request = OneTimeWorkRequest.Builder(DeliveryWorker::class.java)
             .setConstraints(online)
@@ -52,7 +51,6 @@ class DeliveryWorker(context: Context, params: WorkerParameters) : Worker(contex
 class HeartbeatWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val context = applicationContext
-        // Android sometimes drops the listener after an update; ask for it back.
         if (Permissions.canReadNotifications(context)) {
             NotificationListenerService.requestRebind(
                 ComponentName(context, BankNotificationListener::class.java)

@@ -100,6 +100,7 @@ describe("admin configuration in production", () => {
 describe("payment confirmation routes", () => {
   const BOT_TOKEN = "123456:test-token";
   const CHAT_ID = "-100777";
+  const merchantId = "default";
   const repoRoot = process.cwd();
   const realFetch = globalThis.fetch;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ipg-test-"));
@@ -108,13 +109,14 @@ describe("payment confirmation routes", () => {
 
   let prisma: typeof import("../db").prisma;
   let sessions: typeof import("../sessions");
+  let merchants: typeof import("../merchants");
   let smsRoute: typeof import("../../app/api/webhooks/sms/route");
   let telegramRoute: typeof import("../../app/api/webhooks/telegram/route");
   let checkoutRoute: typeof import("../../app/api/checkout/[id]/route");
 
   before(async () => {
     process.env.DATABASE_URL = `file:${path.join(tmp, "test.db").replace(/\\/g, "/")}`;
-    execSync("npx prisma db push --skip-generate", { cwd: repoRoot, stdio: "pipe" });
+    execSync("npx prisma migrate deploy", { cwd: repoRoot, stdio: "pipe" });
     // No test may reach a real service; the OCR provider is answered locally.
     globalThis.fetch = async (input, init) => {
       if (String(input).endsWith("/sendMessage")) {
@@ -127,6 +129,7 @@ describe("payment confirmation routes", () => {
     process.chdir(tmp); // receipts are written under the working directory
     ({ prisma } = await import("../db"));
     sessions = await import("../sessions");
+    merchants = await import("../merchants");
     smsRoute = await import("../../app/api/webhooks/sms/route");
     telegramRoute = await import("../../app/api/webhooks/telegram/route");
     checkoutRoute = await import("../../app/api/checkout/[id]/route");
@@ -140,9 +143,13 @@ describe("payment confirmation routes", () => {
   });
 
   beforeEach(async () => {
-    await prisma.incomingSmsLog.deleteMany();
-    await prisma.paymentSession.deleteMany();
-    await prisma.gatewaySettings.deleteMany();
+    await prisma.merchant.deleteMany();
+    await merchants.createMerchant({
+      id: merchantId,
+      name: "Shop",
+      status: "ACTIVE",
+      ipaAddress: "shop@instapay",
+    });
   });
 
   const status = async (id: string) =>
@@ -158,8 +165,8 @@ describe("payment confirmation routes", () => {
     smsRoute.POST(post("/api/webhooks/sms", { sender, message }, { "x-webhook-secret": secret }));
   /** Pays a new order by SMS from `sender` and returns the outcome. */
   const payBySms = async (amountEgp: number, sender: string, withSender = true) => {
-    const session = await sessions.createPaymentSession({ amountEgp, title: "Order" });
-    const { smsWebhookSecret } = await sessions.getOrCreateSettings();
+    const session = await sessions.createPaymentSession({ merchantId, amountEgp, title: "Order" });
+    const { smsWebhookSecret } = await merchants.getSettings(merchantId);
     const res = await smsRoute.POST(
       post(
         "/api/webhooks/sms",
@@ -177,36 +184,38 @@ describe("payment confirmation routes", () => {
     maxAutoApprovePiasters?: number | null;
     telegramBotToken?: string;
     telegramChatId?: string;
+    enableUniqueCents?: boolean;
   }) => {
-    await sessions.getOrCreateSettings();
-    await prisma.gatewaySettings.update({ where: { id: "default" }, data });
+    await merchants.getSettings(merchantId);
+    await prisma.gatewaySettings.update({ where: { id: merchantId }, data });
   };
 
   it("gives each install its own SMS secret and refuses the published one", async () => {
     await configure({ allowedSmsSenders: "NBE" });
-    const session = await sessions.createPaymentSession({ amountEgp: 200, title: "Order" });
+    const session = await sessions.createPaymentSession({ merchantId, amountEgp: 200, title: "Order" });
     const message = `تم استلام مبلغ ${egp(session.payablePiasters)} جنيه رقم العملية 501087662186`;
 
     assert.equal((await sendSms(message, PUBLISHED_SMS_SECRET)).status, 401);
     assert.equal(await status(session.id), "PENDING");
 
-    const { smsWebhookSecret } = await sessions.getOrCreateSettings();
+    const { smsWebhookSecret } = await merchants.getSettings(merchantId);
     assert.equal((await sendSms(message, smsWebhookSecret)).status, 200);
     assert.equal(await status(session.id), "PAID");
   });
 
   it("replaces the published SMS secret on an existing install, once", async () => {
-    await prisma.gatewaySettings.create({
-      data: { id: "default", smsWebhookSecret: PUBLISHED_SMS_SECRET },
+    await prisma.gatewaySettings.update({
+      where: { id: merchantId },
+      data: { smsWebhookSecret: PUBLISHED_SMS_SECRET },
     });
-    const first = (await sessions.getOrCreateSettings()).smsWebhookSecret;
+    const first = (await merchants.getSettings(merchantId)).smsWebhookSecret;
     assert.notEqual(first, PUBLISHED_SMS_SECRET);
-    assert.equal((await sessions.getOrCreateSettings()).smsWebhookSecret, first);
+    assert.equal((await merchants.getSettings(merchantId)).smsWebhookSecret, first);
   });
 
   it("does not confirm an order from the merchant's own outgoing transfer", async () => {
-    const session = await sessions.createPaymentSession({ amountEgp: 300, title: "Order" });
-    const { smsWebhookSecret } = await sessions.getOrCreateSettings();
+    const session = await sessions.createPaymentSession({ merchantId, amountEgp: 300, title: "Order" });
+    const { smsWebhookSecret } = await merchants.getSettings(merchantId);
     await sendSms(
       `تم تنفيذ تحويل لحظي من حسابكم بمبلغ ${egp(session.payablePiasters)} جم الى AHMED رقم مرجعي 501087662199`,
       smsWebhookSecret
@@ -233,13 +242,15 @@ describe("payment confirmation routes", () => {
     await configure({
       allowedSmsSenders: "NBE",
       maxAutoApprovePiasters: 50050,
+      enableUniqueCents: false,
       telegramBotToken: BOT_TOKEN,
       telegramChatId: CHAT_ID,
     });
-    const atLimit = await sessions.createPaymentSession({ amountEgp: 500.5, title: "Order" });
-    const { smsWebhookSecret } = await sessions.getOrCreateSettings();
+    const atLimit = await sessions.createPaymentSession({ merchantId, amountEgp: 500.5, title: "Order" });
+    const { smsWebhookSecret } = await merchants.getSettings(merchantId);
     await sendSms("تم استلام مبلغ 500.50 جنيه رقم العملية 501087662201", smsWebhookSecret);
     assert.equal(await status(atLimit.id), "PAID");
+    await configure({ enableUniqueCents: true });
 
     telegramMessages.length = 0;
     const above = await payBySms(501, "NBE");
@@ -252,12 +263,12 @@ describe("payment confirmation routes", () => {
   });
 
   it("accepts Telegram approvals only with the secret and from the merchant chat", async () => {
-    await sessions.getOrCreateSettings();
+    await merchants.getSettings(merchantId);
     await prisma.gatewaySettings.update({
-      where: { id: "default" },
+      where: { id: merchantId },
       data: { telegramBotToken: BOT_TOKEN, telegramChatId: CHAT_ID },
     });
-    const session = await sessions.createPaymentSession({ amountEgp: 400, title: "Order" });
+    const session = await sessions.createPaymentSession({ merchantId, amountEgp: 400, title: "Order" });
     const press = (chatId: string | null, secret?: string) =>
       telegramRoute.POST(
         post(
@@ -285,38 +296,39 @@ describe("payment confirmation routes", () => {
   });
 
   it("never turns a paid session back, and confirms it only once", async () => {
-    const { id } = await sessions.createPaymentSession({ amountEgp: 500, title: "Order" });
-    const pay = () => sessions.markSessionPaid({ sessionId: id, verificationMethod: "SMS_AUTO" });
+    const { id } = await sessions.createPaymentSession({ merchantId, amountEgp: 500, title: "Order" });
+    const pay = () => sessions.markSessionPaid({ merchantId, sessionId: id, verificationMethod: "SMS_AUTO" });
     const results = await Promise.all([pay(), pay()]);
     assert.equal(results.filter((r) => r.changed).length, 1);
 
-    assert.equal((await sessions.markSessionRejected({ sessionId: id })).changed, false);
+    assert.equal((await sessions.markSessionRejected({ merchantId, sessionId: id })).changed, false);
     assert.equal(await status(id), "PAID");
   });
 
   it("lets a person, but not an SMS, confirm an expired session", async () => {
-    const { id } = await sessions.createPaymentSession({ amountEgp: 500, title: "Order" });
+    const { id } = await sessions.createPaymentSession({ merchantId, amountEgp: 500, title: "Order" });
     await prisma.paymentSession.update({ where: { id }, data: { status: "EXPIRED" } });
 
-    await sessions.markSessionPaid({ sessionId: id, verificationMethod: "SMS_AUTO" });
+    await sessions.markSessionPaid({ merchantId, sessionId: id, verificationMethod: "SMS_AUTO" });
     assert.equal(await status(id), "EXPIRED");
-    await sessions.markSessionPaid({ sessionId: id, verificationMethod: "ADMIN_MANUAL" });
+    await sessions.markSessionPaid({ merchantId, sessionId: id, verificationMethod: "ADMIN_MANUAL" });
     assert.equal(await status(id), "PAID");
   });
 
   it("auto-approves a receipt only for the exact amount and an unused reference", async () => {
-    await sessions.getOrCreateSettings();
+    await merchants.getSettings(merchantId);
     await prisma.gatewaySettings.update({
-      where: { id: "default" },
+      where: { id: merchantId },
       data: { ocrProvider: "OPENAI_VISION", ocrApiKey: "test", autoApproveOnOcrMatch: true },
     });
     const submit = async (offsetPiasters: number, referenceNumber: string | null) => {
-      const s = await sessions.createPaymentSession({ amountEgp: 600, title: "Order" });
+      const s = await sessions.createPaymentSession({ merchantId, amountEgp: 600, title: "Order" });
       ocrReply = { amountEgp: (s.payablePiasters + offsetPiasters) / 100, referenceNumber };
       const form = new FormData();
-      form.set("receipt", new File(["image"], "receipt.png", { type: "image/png" }));
+      form.set("receipt", new File([Buffer.from("89504e470d0a1a0a00", "hex")], "receipt.png", { type: "image/png" }));
       const req = new NextRequest(`http://localhost/api/checkout/${s.id}`, {
         method: "POST",
+        headers: { "x-forwarded-for": "10.0.0.9" },
         body: form,
       });
       await checkoutRoute.POST(req, { params: Promise.resolve({ id: s.id }) });

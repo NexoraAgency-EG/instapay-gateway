@@ -2,60 +2,59 @@
 
 import { useEffect, useState } from "react";
 import { NexoraLogo } from "@/components/BrandLogos";
+import { LangSwitch, useLang } from "@/components/LangProvider";
+import { CopyButton, buttonClass } from "@/components/ui";
 
 const APP_PACKAGE = "com.nexora.gatewaylistener";
 
-/** Opened by the phone's camera from the dashboard QR; hands the code to the app. */
 export default function PairPage() {
-  const [link, setLink] = useState<string | null>(null);
-  const [manual, setManual] = useState("");
+  const { t } = useLang();
+  const [links, setLinks] = useState<{ app: string; manual: string } | null>(null);
 
   useEffect(() => {
     const code = window.location.hash.slice(1);
     if (!/^[a-f0-9]{32}$/.test(code)) return;
-    const query = `u=${encodeURIComponent(window.location.origin)}&c=${code}`;
-    setLink(`intent://pair?${query}#Intent;scheme=ipgpair;package=${APP_PACKAGE};end`);
-    setManual(`${window.location.origin}/pair#${code}`);
+    const { origin } = window.location;
+    setLinks({
+      app: `intent://pair?u=${encodeURIComponent(origin)}&c=${code}#Intent;scheme=ipgpair;package=${APP_PACKAGE};end`,
+      manual: `${origin}/pair#${code}`,
+    });
   }, []);
 
   return (
-    <main
-      dir="rtl"
-      lang="ar"
-      className="flex min-h-screen items-center justify-center bg-slate-50 p-5"
-    >
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-200">
-        <div className="flex justify-center">
-          <NexoraLogo variant="light" />
-        </div>
-        <h1 className="mt-5 text-lg font-bold text-slate-900">ربط الموبايل بالبوابة</h1>
-        {link ? (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-5 px-4 py-8">
+      <div className="w-full max-w-md rounded-panel bg-white p-6 shadow-panel ring-1 ring-ink/5 sm:p-9">
+        <NexoraLogo />
+        <h1 className="mt-7 text-2xl">{t("اربط الموبايل بالبوابة", "Connect this phone")}</h1>
+        {links ? (
           <>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              افتح الصفحة دي على موبايل الأندرويد اللي بتوصل عليه رسائل البنك.
+            <p className="mt-3 text-muted">
+              {t(
+                "كمّل من موبايل الأندرويد اللي بتوصل عليه رسائل البنك، بعد ما تثبّت التطبيق.",
+                "Continue on the Android phone that receives your bank messages, after installing the app."
+              )}
             </p>
-            <a
-              href={link}
-              className="mt-5 block rounded-xl bg-violet-600 py-3 text-sm font-bold text-white hover:bg-violet-500"
-            >
-              افتح التطبيق واربط
+            <a href={links.app} className={`${buttonClass({ size: "lg" })} mt-6 w-full`}>
+              {t("افتح التطبيق واربط", "Open the app and connect")}
             </a>
-            <p className="mt-5 text-xs text-slate-500">
-              لو الزرار مافتحش التطبيق، ثبّته الأول، أو انسخ الرابط ده والصقه جواه:
-            </p>
-            <code
-              dir="ltr"
-              className="mt-2 block select-all break-all rounded-lg bg-slate-100 p-3 text-left text-[11px] text-slate-700"
-            >
-              {manual}
-            </code>
+            <div className="mt-6 rounded-field bg-soft p-4">
+              <p className="text-sm text-muted">
+                {t("التطبيق مافتحش؟ انسخ الرابط والصقه جواه:", "App did not open? Copy this link and paste it there:")}
+              </p>
+              <code dir="ltr" className="my-2 block select-all break-all text-left font-mono text-xs">{links.manual}</code>
+              <CopyButton text={links.manual} label={t("نسخ الرابط", "Copy link")} className="bg-white text-brand ring-1 ring-line" />
+            </div>
           </>
         ) : (
-          <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            الرابط ناقص. اعمل كود جديد من لوحة التحكم وصوّره بكاميرا الموبايل.
+          <p className="mt-3 text-muted">
+            {t(
+              "الرابط ناقص. اعمل كود جديد من لوحة التحكم وصوّره بكاميرا الموبايل.",
+              "This link is incomplete. Make a new code in the dashboard and scan it with the phone’s camera."
+            )}
           </p>
         )}
       </div>
+      <LangSwitch />
     </main>
   );
 }

@@ -1,31 +1,16 @@
-import { NextRequest, NextResponse } from "next/server";
-import { sha256 } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { requireApiKey } from "@/lib/api-auth";
 import { prisma } from "@/lib/db";
-import { getOrCreateSettings } from "@/lib/sessions";
+import { badRequest, readJson, route, textField } from "@/lib/http";
+import { getSettings } from "@/lib/merchants";
+import { webhookUrlProblem } from "@/lib/outbound";
 
-/**
- * Lets a store plugin connect with the API key alone: it registers where it wants
- * payment events and receives the secret that signs them.
- */
-export async function PUT(req: NextRequest) {
-  const header = req.headers.get("authorization") || "";
-  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-  const apiKey = token
-    ? await prisma.apiKey.findUnique({ where: { keyHash: sha256(token) } })
-    : null;
-  if (!apiKey?.isActive) {
-    return NextResponse.json({ error: "Unauthorized: invalid or missing Bearer API key" }, { status: 401 });
-  }
-
-  const body = (await req.json().catch(() => ({}))) as { url?: unknown };
-  const url = typeof body.url === "string" ? body.url.trim() : "";
-  if (!/^https?:\/\/[^\s]+$/i.test(url) || url.length > 500) {
-    return NextResponse.json({ error: "Field 'url' must be an http(s) address" }, { status: 400 });
-  }
-  await prisma.apiKey.update({
-    where: { id: apiKey.id },
-    data: { webhookUrl: url, lastUsedAt: new Date() },
-  });
-  const { merchantName } = await getOrCreateSettings();
+export const PUT = route(async (req) => {
+  const apiKey = await requireApiKey(req);
+  const url = textField(await readJson(req), "url", 500) ?? "";
+  const problem = webhookUrlProblem(url);
+  if (problem) throw badRequest(problem);
+  await prisma.apiKey.update({ where: { id: apiKey.id }, data: { webhookUrl: url } });
+  const { merchantName } = await getSettings(apiKey.merchantId);
   return NextResponse.json({ ok: true, merchantName, webhookSecret: apiKey.webhookSecret });
-}
+});

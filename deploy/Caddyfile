@@ -1,0 +1,8 @@
+{$DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 12MB
+	}
+	# Caddy replaces X-Forwarded-For with the real visitor address, which the rate limits use.
+	reverse_proxy gateway:3000
+}

@@ -4,7 +4,6 @@ import { retryDueWebhooks } from "./webhooks";
 
 const INTERVAL_MS = 60_000;
 
-/** Work that must happen even when nobody opens the dashboard. */
 export async function runJobs(): Promise<void> {
   for (const job of [expireStaleSessions, retryDueWebhooks, alertOfflineDevices]) {
     try {

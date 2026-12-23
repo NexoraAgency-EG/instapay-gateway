@@ -23,12 +23,12 @@ export function InstaPayLogo({
 
   return (
     <div
-      className={`inline-flex items-center overflow-hidden rounded-xl bg-white px-2 py-1 shadow-sm ring-1 ring-slate-200/80 ${className}`}
+      className={`inline-flex items-center overflow-hidden rounded-xl bg-white ${className}`}
     >
       <img
         src="/logos/instapay-light.png"
         alt="InstaPay"
-        className="h-9 w-auto object-contain"
+        className="h-11 w-[4.5rem] object-cover"
       />
     </div>
   );
@@ -44,17 +44,17 @@ export function NexoraLogo({
   showText?: boolean;
 }) {
   const iconSrc = variant === "dark" ? "/logos/nexora-light.png" : "/logos/nexora-dark.png";
-  const textColor = variant === "dark" ? "text-white" : "text-slate-900";
+  const textColor = variant === "dark" ? "text-white" : "text-ink";
 
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
       <img
         src={iconSrc}
         alt="Nexora"
-        className="h-5 w-auto object-contain"
+        className="h-7 w-auto object-contain"
       />
       {showText && (
-        <span className={`text-xs font-extrabold tracking-[0.2em] ${textColor}`}>
+        <span className={`font-latin text-sm font-extrabold tracking-[0.18em] ${textColor}`}>
           NEXORA
         </span>
       )}

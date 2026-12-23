@@ -1,18 +1,21 @@
-import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { readJson, route, textField } from "@/lib/http";
+import { getMerchantId } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getOrCreateSettings } from "@/lib/sessions";
+import { getSettings, notifyMerchant } from "@/lib/merchants";
+import { normalizeInstapayLink } from "@/lib/sessions";
 import { MIN_SMS_SECRET_LENGTH, PUBLISHED_SMS_SECRET } from "@/lib/secrets";
 import { registerTelegramWebhook } from "@/lib/telegram";
 import { parseSenderList } from "@/lib/auto-approve";
 
-export async function PATCH(req: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
+export const PATCH = route(async (req) => {
+  const merchantId = await getMerchantId(req);
+  if (!merchantId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const current = await getOrCreateSettings();
-  const body = (await req.json()) as {
+  const current = await getSettings(merchantId);
+  const body = await readJson<{
     merchantName?: string;
     ipaAddress?: string;
     instapayLink?: string | null;
@@ -29,17 +32,25 @@ export async function PATCH(req: NextRequest) {
     telegramChatId?: string | null;
     ocrProvider?: string;
     ocrApiKey?: string | null;
-  };
+  }>(req);
 
   const data: Record<string, unknown> = {};
   if (typeof body.merchantName === "string" && body.merchantName.trim()) {
-    data.merchantName = body.merchantName.trim();
+    data.merchantName = textField(body, "merchantName", 100);
   }
   if (typeof body.ipaAddress === "string" && body.ipaAddress.trim()) {
-    data.ipaAddress = body.ipaAddress.trim();
+    const ipaAddress = body.ipaAddress.trim();
+    if (!/^[\w.+-]{1,100}@[a-z0-9.-]{2,50}$/i.test(ipaAddress)) {
+      return NextResponse.json({ error: "InstaPay address must look like name@instapay" }, { status: 400 });
+    }
+    data.ipaAddress = ipaAddress;
   }
   if (body.instapayLink !== undefined) {
-    data.instapayLink = body.instapayLink?.trim() || null;
+    try {
+      data.instapayLink = normalizeInstapayLink(textField(body, "instapayLink", 500));
+    } catch {
+      return NextResponse.json({ error: "InstaPay link is not valid" }, { status: 400 });
+    }
   }
   if (typeof body.brandColor === "string" && /^#[0-9a-fA-F]{6}$/.test(body.brandColor)) {
     data.brandColor = body.brandColor;
@@ -83,11 +94,16 @@ export async function PATCH(req: NextRequest) {
     }
     data.maxAutoApprovePiasters = limit;
   }
-  if (body.telegramBotToken !== undefined && !body.telegramBotToken?.startsWith("••••")) {
-    data.telegramBotToken = body.telegramBotToken?.trim() || null;
+  const botTokenInput = textField(body, "telegramBotToken", 200);
+  if (body.telegramBotToken !== undefined && !botTokenInput?.startsWith("••••")) {
+    const botToken = botTokenInput ?? null;
+    if (botToken && !/^\d+:[\w-]+$/.test(botToken)) {
+      return NextResponse.json({ error: "Telegram bot token is not valid" }, { status: 400 });
+    }
+    data.telegramBotToken = botToken;
   }
   if (body.telegramChatId !== undefined) {
-    data.telegramChatId = body.telegramChatId?.trim() || null;
+    data.telegramChatId = textField(body, "telegramChatId", 100) ?? null;
   }
   if (
     typeof body.ocrProvider === "string" &&
@@ -95,21 +111,28 @@ export async function PATCH(req: NextRequest) {
   ) {
     data.ocrProvider = body.ocrProvider;
   }
-  if (body.ocrApiKey !== undefined && !body.ocrApiKey?.startsWith("••••")) {
-    data.ocrApiKey = body.ocrApiKey?.trim() || null;
+  const ocrApiKey = textField(body, "ocrApiKey", 300);
+  if (body.ocrApiKey !== undefined && !ocrApiKey?.startsWith("••••")) {
+    data.ocrApiKey = ocrApiKey ?? null;
+  }
+
+  // Sent to the chat known before this change, so a stolen login cannot hide it.
+  if (current.ipaAddress && data.ipaAddress && data.ipaAddress !== current.ipaAddress) {
+    await notifyMerchant(
+      merchantId,
+      `⚠️ Your InstaPay address was changed to ${data.ipaAddress}. If this was not you, change your password now.`
+    );
   }
 
   const updated = await prisma.gatewaySettings.update({
-    where: { id: "default" },
+    where: { id: merchantId },
     data,
   });
 
-  // Re-registering on every save is idempotent and also upgrades bots that were
-  // connected before the webhook required a secret token.
   const telegramWarning =
     updated.telegramBotToken && updated.telegramChatId
-      ? await registerTelegramWebhook(updated.telegramBotToken, process.env.APP_URL)
+      ? await registerTelegramWebhook(updated.telegramBotToken, process.env.APP_URL, merchantId)
       : null;
 
-  return NextResponse.json({ ok: true, settings: updated, telegramWarning });
-}
+  return NextResponse.json({ ok: true, telegramWarning });
+});

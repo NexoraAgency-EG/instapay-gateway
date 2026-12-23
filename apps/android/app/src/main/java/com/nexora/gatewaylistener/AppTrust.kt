@@ -22,7 +22,6 @@ object AppTrust {
 
     fun isKnownMessenger(packageName: String) = showsOthersText.containsMatchIn(packageName)
 
-    /** Installed apps that can send SMS or mail, or open any web page. */
     fun messengers(context: Context): Set<String> {
         val packages = context.packageManager
         val handlers = listOf(

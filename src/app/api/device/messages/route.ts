@@ -1,19 +1,24 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { readJson, route } from "@/lib/http";
 import { prisma } from "@/lib/db";
 import { authenticateDevice } from "@/lib/devices";
 import { processIncomingPayment } from "@/lib/incoming-payments";
 
-export async function POST(req: NextRequest) {
+export const POST = route(async (req) => {
   const device = await authenticateDevice(req);
   if (!device) return NextResponse.json({ error: "Unknown device" }, { status: 401 });
+  // Not 401: that would make the phone forget its connection. It keeps its messages and retries.
+  if (device.merchant.status !== "ACTIVE") {
+    return NextResponse.json({ error: "This account is suspended" }, { status: 403 });
+  }
 
-  const body = (await req.json().catch(() => ({}))) as {
+  const body = await readJson<{
     eventId?: unknown;
     source?: unknown;
     sender?: unknown;
     message?: unknown;
     receivedAt?: unknown;
-  };
+  }>(req);
   const { eventId, source, sender, message, receivedAt } = body;
   if (
     typeof eventId !== "string" ||
@@ -29,10 +34,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid message" }, { status: 400 });
   }
 
-  // A message proves the phone is alive, even if Android delays its next report.
   await prisma.device.updateMany({ where: { id: device.id }, data: { lastSeenAt: new Date() } });
 
   const result = await processIncomingPayment({
+    merchantId: device.merchantId,
     eventId: `${device.id}:${eventId}`,
     source,
     sender: sender.trim().slice(0, 100),
@@ -41,4 +46,4 @@ export async function POST(req: NextRequest) {
     device,
   });
   return NextResponse.json({ ok: true, status: result.status });
-}
+});

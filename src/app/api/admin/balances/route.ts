@@ -1,15 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { readJson, route } from "@/lib/http";
+import { getMerchantId } from "@/lib/auth";
 import { setKnownBalance } from "@/lib/balance";
 
-export async function POST(req: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
+export const POST = route(async (req) => {
+  const merchantId = await getMerchantId(req);
+  if (!merchantId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const body = (await req.json().catch(() => ({}))) as {
+  const body = await readJson<{
     sender?: unknown;
     balancePiasters?: unknown;
-  };
+  }>(req);
   const { sender, balancePiasters: balance } = body;
   if (typeof sender !== "string" || !sender.trim()) {
     return NextResponse.json({ error: "Bank sender name is required" }, { status: 400 });
@@ -23,6 +25,6 @@ export async function POST(req: NextRequest) {
   if (!isValid) {
     return NextResponse.json({ error: "Balance is not a valid amount" }, { status: 400 });
   }
-  await setKnownBalance(sender, balance as number | null);
+  await setKnownBalance(merchantId, sender, balance as number | null);
   return NextResponse.json({ ok: true });
-}
+});

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { getAdminCookieName } from "@/lib/auth";
+import { route } from "@/lib/http";
+import { clearAuthCookie } from "@/lib/auth";
 
-export async function POST() {
+export const POST = route(async () => {
   const res = NextResponse.json({ ok: true });
-  res.cookies.delete(getAdminCookieName());
+  clearAuthCookie(res);
   return res;
-}
+});

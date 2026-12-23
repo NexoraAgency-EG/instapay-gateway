@@ -1,14 +1,22 @@
+# One business on its own server or computer: docker compose up -d --build
 services:
-  instapay-gateway:
+  gateway:
     build: .
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${PORT:-3000}:3000"
     environment:
-      - DATABASE_URL=file:/app/data/gateway.db
-      - APP_URL=http://localhost:3000
-      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
-      - SESSION_SECRET=${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      DATABASE_URL: file:/app/data/gateway.db
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      GATEWAY_MODE: single
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      DEFAULT_MERCHANT_NAME: ${DEFAULT_MERCHANT_NAME:-}
+      DEFAULT_IPA_ADDRESS: ${DEFAULT_IPA_ADDRESS:-}
+      ALLOW_PRIVATE_WEBHOOKS: ${ALLOW_PRIVATE_WEBHOOKS:-false}
     volumes:
-      - ./data:/app/data
+      - gateway-data:/app/data
     restart: unless-stopped
+
+volumes:
+  gateway-data:

@@ -1,29 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy, Link2, Smartphone, Unplug, Wallet } from "lucide-react";
-
-export interface ConnectData {
-  devices: Array<{
-    id: string;
-    name: string;
-    online: boolean;
-    lastSeenAt: string;
-    batteryPercent: number | null;
-    queuedMessages: number;
-    problem: string | null;
-    smsSenders: string;
-    appPackages: string;
-  }>;
-  balances: Array<{ sender: string; balancePiasters: number; updatedAt: string }>;
-  payButtons: Array<{ id: string; title: string; amountEgp: number; isActive: boolean }>;
-}
-
-interface Props extends ConnectData {
-  notify: (message: string) => void;
-  reload: () => Promise<void>;
-  copyText: (text: string) => Promise<void>;
-}
+import { useLang } from "@/components/LangProvider";
+import { Badge, Button, CopyButton, Field, Form, Modal, Notice, Panel } from "@/components/ui";
+import { localize } from "@/lib/client";
+import type { TabProps } from "./types";
 
 interface Pairing {
   url: string;
@@ -32,259 +13,187 @@ interface Pairing {
   warning: string | null;
 }
 
-const card = "rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200";
-const input = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
-const primary =
-  "rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-violet-500";
-const label = "mb-1 block text-xs font-semibold text-slate-700";
+export function ConnectTab({ data, send, ask, notify, reload }: TabProps) {
+  const { lang, t, money, when } = useLang();
+  const { devices, balances, payButtons, account } = data;
+  const [pairing, setPairing] = useState<(Pairing & { known: string[] }) | null>(null);
 
-export function ConnectTab({ devices, balances, payButtons, notify, reload, copyText }: Props) {
-  const [pairing, setPairing] = useState<Pairing | null>(null);
-  const [devicesBefore, setDevicesBefore] = useState(0);
-  const [balanceSender, setBalanceSender] = useState("");
-  const [balance, setBalance] = useState("");
-  const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
-  const [origin, setOrigin] = useState("");
-
-  useEffect(() => setOrigin(window.location.origin), []);
-
-  const send = async (url: string, method: string, body?: unknown) => {
-    const res = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) notify(json.error || "Something went wrong. Try again.");
-    return res.ok ? json : null;
-  };
-
-  // While the QR is open, watch for the phone so the dialog can close itself.
   useEffect(() => {
     if (!pairing) return;
-    if (devices.length > devicesBefore) {
+    if (devices.some((d) => !pairing.known.includes(d.id))) {
       setPairing(null);
-      notify("Phone connected");
+      notify(t("الموبايل اتربط", "Phone connected"));
       return;
     }
     const timer = setInterval(() => {
-      if (new Date(pairing.expiresAt) < new Date()) setPairing(null);
+      if (Date.parse(pairing.expiresAt) < Date.now()) setPairing(null);
       else void reload();
     }, 3000);
     return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pairing, devices.length, devicesBefore]);
+  }, [pairing, devices, notify, reload, t]);
 
   const startPairing = async () => {
-    const result = (await send("/api/admin/devices/pairing", "POST")) as Pairing | null;
-    if (!result) return;
-    setDevicesBefore(devices.length);
-    setPairing(result);
+    const result = await send<Pairing>("/api/admin/devices/pairing", "POST");
+    if (result) setPairing({ ...result, known: devices.map((d) => d.id) });
   };
 
   const disconnect = async (id: string, name: string) => {
-    if (!window.confirm(`Disconnect ${name}? It will stop confirming payments.`)) return;
-    if (await send(`/api/admin/devices/${id}`, "DELETE")) await reload();
+    const yes = await ask({
+      title: t(`تفصل ${name}؟`, `Disconnect ${name}?`),
+      text: t("مش هيأكد مدفوعات تاني لحد ما تربطه من جديد.", "It stops confirming payments until you connect it again."),
+      confirm: t("افصل الموبايل", "Disconnect phone"),
+      danger: true,
+    });
+    if (yes && (await send(`/api/admin/devices/${id}`, "DELETE"))) await reload();
   };
 
-  const saveBalance = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveBalance = async (form: FormData, element: HTMLFormElement) => {
     const saved = await send("/api/admin/balances", "POST", {
-      sender: balanceSender,
-      balancePiasters: Math.round(Number(balance) * 100),
+      sender: form.get("sender"),
+      balancePiasters: Math.round(Number(form.get("balance")) * 100),
     });
     if (!saved) return;
-    setBalance("");
-    notify("Balance saved");
+    element.reset();
+    notify(t("الرصيد اتحفظ", "Balance saved"));
     await reload();
   };
 
-  const createButton = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!(await send("/api/admin/buttons", "POST", { title, amount: Number(amount) }))) return;
-    setTitle("");
-    setAmount("");
-    notify("Payment button created");
+  const createButton = async (form: FormData, element: HTMLFormElement) => {
+    const created = await send("/api/admin/buttons", "POST", {
+      title: form.get("title"),
+      amount: Number(form.get("amount")),
+      successUrl: form.get("successUrl") || undefined,
+    });
+    if (!created) return;
+    element.reset();
+    notify(t("زرار الدفع جاهز", "Payment button created"));
     await reload();
   };
 
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-2">
-      <section className={card}>
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <Panel>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-            <Smartphone className="h-4 w-4 text-violet-600" />
-            Phones
-          </h2>
-          <button type="button" onClick={startPairing} className={primary}>
-            Connect a Phone
-          </button>
+          <h2 className="text-xl">{t("موبايل التأكيد", "Confirmation phone")}</h2>
+          <Button size="sm" onClick={startPairing}>{t("اربط موبايل", "Connect a phone")}</Button>
         </div>
-        <p className="mt-1 text-xs text-slate-500">
-          The Android app on the phone that receives your bank messages.
-        </p>
-
-        {pairing && (
-          <div className="mt-4 rounded-xl border border-violet-200 bg-violet-50 p-4 text-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={pairing.qrDataUrl} alt="Pairing QR code" className="mx-auto h-48 w-48" />
-            <p className="mt-2 text-xs text-slate-700">
-              Install the app, then scan this with the phone&apos;s camera. Works once, for 10 minutes.
-            </p>
-            {pairing.warning && (
-              <p className="mt-2 text-xs font-semibold text-amber-700">{pairing.warning}</p>
-            )}
-            <button
-              type="button"
-              onClick={() => copyText(pairing.url)}
-              className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-violet-700 hover:underline"
-            >
-              <Copy className="h-3 w-3" /> Copy link instead
-            </button>
-          </div>
-        )}
-
-        <ul className="mt-4 space-y-3">
-          {devices.length === 0 && (
-            <li className="text-xs text-slate-500">No phone connected yet.</li>
+        <p className="mt-2 text-sm text-muted">
+          {t("موبايل الأندرويد اللي بتوصل عليه رسائل البنك. ", "The Android phone that receives your bank messages. ")}
+          {account.androidAppUrl && (
+            <a href={account.androidAppUrl} className="font-bold text-brand hover:underline">{t("نزّل التطبيق", "Download the app")}</a>
           )}
+        </p>
+        {devices.length === 0 && <p className="mt-6 text-muted">{t("لسه مفيش موبايل مربوط.", "No phone connected yet.")}</p>}
+        <ul className="mt-4 divide-y divide-line">
           {devices.map((d) => (
-            <li key={d.id} className="rounded-xl border border-slate-200 p-3.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-slate-900">{d.name}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    d.online ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
-                  }`}
-                >
-                  {d.online ? "ONLINE" : "OFFLINE"}
-                </span>
+            <li key={d.id} className="py-4 text-sm text-muted">
+              <div className="flex items-center justify-between gap-3">
+                <p dir="auto" className="text-base font-bold text-ink">{d.name}</p>
+                <Badge tone={d.online ? "good" : "bad"}>{d.online ? t("متصل", "Online") : t("مش متصل", "Offline")}</Badge>
               </div>
-              <p className="mt-1 text-slate-500">
-                Last seen {new Date(d.lastSeenAt).toLocaleString()}
-                {d.batteryPercent !== null && `, battery ${d.batteryPercent}%`}
-                {d.queuedMessages > 0 && `, ${d.queuedMessages} waiting to send`}
+              <p>
+                {t("آخر اتصال ", "Last seen ")}{when(d.lastSeenAt)}
+                {d.batteryPercent !== null && t(`، البطارية ${d.batteryPercent}%`, `, battery ${d.batteryPercent}%`)}
+                {d.queuedMessages > 0 && t(`، ${d.queuedMessages} رسالة مستنية`, `, ${d.queuedMessages} waiting to send`)}
               </p>
-              <p className="mt-1 break-words text-slate-600">
-                Banks: {[d.smsSenders, d.appPackages].filter(Boolean).join(", ") || "none chosen yet"}
+              <p className="break-words">
+                {t("البنوك: ", "Banks: ")}
+                <bdi>{[d.smsSenders, d.appPackages].filter(Boolean).join(", ") || t("لسه متختارتش", "none chosen yet")}</bdi>
               </p>
-              {d.problem && <p className="mt-1 font-semibold text-amber-700">{d.problem}</p>}
-              <button
-                type="button"
-                onClick={() => disconnect(d.id, d.name)}
-                className="mt-2 inline-flex items-center gap-1 font-semibold text-rose-700 hover:underline"
-              >
-                <Unplug className="h-3 w-3" /> Disconnect
-              </button>
+              {d.problem && <p dir="auto" className="font-bold text-bad">{d.problem}</p>}
+              <Button size="sm" variant="quiet" className="-ms-4 mt-1 !text-bad hover:!bg-bad-tint" onClick={() => disconnect(d.id, d.name)}>
+                {t("افصل", "Disconnect")}
+              </Button>
             </li>
           ))}
         </ul>
-      </section>
+      </Panel>
 
-      <section className={card}>
-        <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-          <Wallet className="h-4 w-4 text-violet-600" />
-          Balance Check
-        </h2>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500">
-          If your bank&apos;s SMS shows the balance, enter the balance you see in the bank app now.
-          Messages that continue it are confirmed at any amount, because a fake one cannot know it.
-          If the numbers stop matching, payments go back to your auto-approve limit until you enter
-          the balance again.
+      <Panel>
+        <h2 className="text-xl">{t("مطابقة الرصيد", "Balance check")}</h2>
+        <p className="mt-2 text-sm text-muted">
+          {t(
+            "لو رسالة البنك بيظهر فيها الرصيد، اكتب رصيدك دلوقتي من تطبيق البنك. الرسالة اللي رصيدها مكمّل عليه بتتأكد بأي مبلغ، لأن الرسالة المزيفة مش هتعرفه.",
+            "If your bank’s SMS shows the balance, enter the balance your bank app shows now. A message that continues it is confirmed at any amount, because a fake one cannot know it."
+          )}
         </p>
-        <form onSubmit={saveBalance} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-          <div>
-            <label htmlFor="balance-sender" className={label}>Bank SMS name</label>
-            <input id="balance-sender" required value={balanceSender} placeholder="CIB-EG"
-              onChange={(e) => setBalanceSender(e.target.value)} className={input} />
-          </div>
-          <div>
-            <label htmlFor="balance-amount" className={label}>Balance (EGP)</label>
-            <input id="balance-amount" required type="number" min={0} step="0.01" value={balance}
-              onChange={(e) => setBalance(e.target.value)} className={input} />
-          </div>
-          <button type="submit" className={`self-end ${primary}`}>Save</button>
-        </form>
-        <ul className="mt-4 space-y-2">
+        <Form onSubmit={saveBalance} className="mt-5 grid gap-4 sm:grid-cols-2">
+          <Field required ltr name="sender" label={t("اسم البنك في الرسائل", "Bank SMS name")} placeholder="CIB-EG" maxLength={50} />
+          <Field required ltr name="balance" type="number" min={0} step="0.01" label={t("الرصيد (جنيه)", "Balance (EGP)")} />
+          <Button type="submit" variant="secondary" className="justify-self-start">{t("احفظ الرصيد", "Save balance")}</Button>
+        </Form>
+        <ul className="mt-4 divide-y divide-line">
           {balances.map((b) => (
-            <li key={b.sender} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
-              <span className="font-semibold text-slate-800">{b.sender}</span>
-              <span className="font-mono text-slate-700">{(b.balancePiasters / 100).toFixed(2)} EGP</span>
-              <button
-                type="button"
-                className="font-semibold text-rose-700 hover:underline"
+            <li key={b.sender} className="flex items-center justify-between gap-3 py-2">
+              <bdi className="font-bold">{b.sender}</bdi>
+              <span dir="ltr" className="ms-auto font-latin tabular-nums">{money(b.balancePiasters / 100)}</span>
+              <Button
+                size="sm"
+                variant="quiet"
                 onClick={async () => {
-                  const body = { sender: b.sender, balancePiasters: null };
-                  if (await send("/api/admin/balances", "POST", body)) await reload();
+                  if (await send("/api/admin/balances", "POST", { sender: b.sender, balancePiasters: null })) await reload();
                 }}
               >
-                Remove
-              </button>
+                {t("امسح", "Remove")}
+              </Button>
             </li>
           ))}
         </ul>
-      </section>
+      </Panel>
 
-      <section className={`${card} lg:col-span-2`}>
-        <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-          <Link2 className="h-4 w-4 text-violet-600" />
-          Payment Buttons &amp; Reusable Links
-        </h2>
-        <p className="mt-1 text-xs text-slate-500">
-          One fixed-price link for many customers. Paste the code in any website, or send the link on
-          WhatsApp.
+      <Panel className="lg:col-span-2">
+        <h2 className="text-xl">{t("أزرار وروابط بسعر ثابت", "Fixed-price buttons and links")}</h2>
+        <p className="mt-2 text-sm text-muted">
+          {t("رابط واحد لعملاء كتير. ابعته على واتساب أو الزق الكود في أي موقع.", "One link for many customers. Send it on WhatsApp or paste the code into any site.")}
         </p>
-        <form onSubmit={createButton} className="mt-4 grid gap-3 sm:grid-cols-[2fr_1fr_auto]">
-          <div>
-            <label htmlFor="button-title" className={label}>Product or service</label>
-            <input id="button-title" required maxLength={120} value={title}
-              onChange={(e) => setTitle(e.target.value)} className={input} />
-          </div>
-          <div>
-            <label htmlFor="button-amount" className={label}>Price (EGP)</label>
-            <input id="button-amount" required type="number" min={1} step="0.01" value={amount}
-              onChange={(e) => setAmount(e.target.value)} className={input} />
-          </div>
-          <button type="submit" className={`self-end ${primary}`}>Create Button</button>
-        </form>
-        <ul className="mt-4 space-y-3">
+        <Form onSubmit={createButton} className="mt-5 grid items-end gap-4 md:grid-cols-[1.3fr_8rem_1.3fr_auto]">
+          <Field required name="title" label={t("المنتج أو الخدمة", "Product or service")} maxLength={120} />
+          <Field required ltr name="amount" type="number" min={1} step="0.01" label={t("السعر (جنيه)", "Price (EGP)")} />
+          <Field ltr name="successUrl" type="url" label={t("صفحة بعد الدفع (اختياري)", "Page after payment (optional)")} placeholder="https://" />
+          <Button type="submit">{t("اعمل زرار", "Create button")}</Button>
+        </Form>
+        <ul className="mt-5 divide-y divide-line">
           {payButtons.map((b) => {
-            const link = `${origin}/buy/${b.id}`;
-            const code = `<script src="${origin}/button.js" data-button="${b.id}" async></script>`;
+            const code = `<script src="${account.gatewayUrl}/button.js" data-button="${b.id}" async></script>`;
             return (
-              <li key={b.id} className="rounded-xl border border-slate-200 p-3.5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-slate-900">
-                    {b.title} <span className="font-mono">({b.amountEgp.toFixed(2)} EGP)</span>
-                  </span>
-                  <span className="flex gap-3 font-semibold">
-                    {b.isActive && (
-                      <>
-                        <button type="button" onClick={() => copyText(link)} className="text-violet-700 hover:underline">Copy link</button>
-                        <button type="button" onClick={() => copyText(code)} className="text-violet-700 hover:underline">Copy code</button>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      className="text-slate-600 hover:underline"
-                      onClick={async () => {
-                        const body = { id: b.id, isActive: !b.isActive };
-                        if (await send("/api/admin/buttons", "PATCH", body)) await reload();
-                      }}
-                    >
-                      {b.isActive ? "Turn off" : "Turn on"}
-                    </button>
-                  </span>
-                </div>
+              <li key={b.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-3">
+                <p dir="auto" className={`me-auto font-bold ${b.isActive ? "" : "text-subtle"}`}>
+                  {b.title} <span className="font-latin text-muted">({money(b.amountEgp)})</span>
+                </p>
                 {b.isActive && (
-                  <code className="mt-2 block break-all rounded-lg bg-slate-100 p-2 text-[11px] text-slate-700">{code}</code>
+                  <>
+                    <CopyButton text={`${account.gatewayUrl}/buy/${b.id}`} label={t("نسخ الرابط", "Copy link")} />
+                    <CopyButton text={code} label={t("نسخ كود الموقع", "Copy site code")} />
+                  </>
                 )}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    if (await send("/api/admin/buttons", "PATCH", { id: b.id, isActive: !b.isActive })) await reload();
+                  }}
+                >
+                  {b.isActive ? t("اقفله", "Turn off") : t("شغّله", "Turn on")}
+                </Button>
               </li>
             );
           })}
         </ul>
-      </section>
+      </Panel>
+
+      {pairing && (
+        <Modal title={t("اربط موبايل", "Connect a phone")} onClose={() => setPairing(null)}>
+          <p className="text-muted">
+            {t(
+              "ثبّت التطبيق على الموبايل، وبعدها صوّر الرمز بالكاميرا. الرمز بيشتغل مرة واحدة ولمدة 10 دقايق.",
+              "Install the app on the phone, then scan this with its camera. It works once, for 10 minutes."
+            )}
+          </p>
+          <img src={pairing.qrDataUrl} alt={t("رمز ربط الموبايل", "Pairing QR code")} className="mx-auto my-4 w-60" />
+          {pairing.warning && <Notice tone="warn">{localize(pairing.warning, lang)}</Notice>}
+          <CopyButton text={pairing.url} label={t("نسخ الرابط بدل التصوير", "Copy link instead")} className="mt-3 w-full text-brand hover:bg-brand-tint" />
+        </Modal>
+      )}
     </div>
   );
 }

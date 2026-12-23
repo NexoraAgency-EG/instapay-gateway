@@ -1,10 +1,5 @@
 import QRCode from "qrcode";
 
-/**
- * Generates an SVG QR code string for an InstaPay link or IPA handle.
- * When `instapayLink` (https://ipn.eg/S/...) is configured, encodes that directly;
- * otherwise encodes the IPA address so users can copy/scan cleanly.
- */
 export async function generateInstaPayQrDataUrl(params: {
   ipaAddress: string;
   instapayLink?: string | null;
@@ -14,7 +9,7 @@ export async function generateInstaPayQrDataUrl(params: {
     width: 320,
     margin: 2,
     color: {
-      dark: "#1E1B4B",
+      dark: "#0B0F17",
       light: "#FFFFFF",
     },
     errorCorrectionLevel: "M",

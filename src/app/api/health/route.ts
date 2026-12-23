@@ -6,9 +6,10 @@ export async function GET() {
     await prisma.$queryRaw`SELECT 1`;
     return NextResponse.json({ ok: true, service: "instapay-gateway", timestamp: new Date().toISOString() });
   } catch (err) {
+    console.error("[health]", err);
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Database unavailable" },
-      { status: 500 }
+      { ok: false, error: "Database unavailable" },
+      { status: 503 }
     );
   }
 }

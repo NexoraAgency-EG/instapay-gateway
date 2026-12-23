@@ -1,13 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { readJson, route } from "@/lib/http";
 import { pairDevice } from "@/lib/devices";
 import { isRateLimited } from "@/lib/rate-limit";
-import { getOrCreateSettings } from "@/lib/sessions";
+import { getSettings } from "@/lib/merchants";
 
-export async function POST(req: NextRequest) {
+export const POST = route(async (req) => {
   if (isRateLimited(req, "pair", 10, 60_000)) {
     return NextResponse.json({ error: "Too many attempts. Wait a minute." }, { status: 429 });
   }
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = await readJson(req);
   const paired = await pairDevice(body);
   if (!paired) {
     return NextResponse.json(
@@ -15,6 +16,7 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
-  const { merchantName } = await getOrCreateSettings();
-  return NextResponse.json({ ...paired, merchantName }, { status: 201 });
-}
+  const { merchantId, ...credentials } = paired;
+  const { merchantName } = await getSettings(merchantId);
+  return NextResponse.json({ ...credentials, merchantName }, { status: 201 });
+});

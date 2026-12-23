@@ -3,7 +3,6 @@ defined( 'ABSPATH' ) || exit;
 
 use Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType;
 
-/** Shows the payment method in the block-based checkout. */
 final class Nexora_InstaPay_Blocks extends AbstractPaymentMethodType {
 	protected $name = 'nexora_instapay';
 

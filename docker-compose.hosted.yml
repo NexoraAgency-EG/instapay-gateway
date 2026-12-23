@@ -1,0 +1,41 @@
+# Many merchants on one domain, with HTTPS from Caddy:
+#   docker compose -f docker-compose.hosted.yml up -d --build
+# Point the domain's DNS at this server first, and open ports 80 and 443.
+name: instapay-gateway-hosted
+services:
+  gateway:
+    build: .
+    environment:
+      DATABASE_URL: file:/app/data/gateway.db
+      APP_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      GATEWAY_MODE: hosted
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      OPERATOR_TELEGRAM_BOT_TOKEN: ${OPERATOR_TELEGRAM_BOT_TOKEN:-}
+      OPERATOR_TELEGRAM_CHAT_ID: ${OPERATOR_TELEGRAM_CHAT_ID:-}
+      ANDROID_APP_URL: ${ANDROID_APP_URL:-}
+      WOOCOMMERCE_PLUGIN_URL: ${WOOCOMMERCE_PLUGIN_URL:-}
+    volumes:
+      - gateway-data:/app/data
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
+volumes:
+  gateway-data:
+  caddy-data:
+  caddy-config:

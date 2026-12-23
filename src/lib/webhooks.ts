@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { piastersToEgp } from "./money";
+import { postWebhook } from "./outbound";
 
 export type WebhookEventType =
   | "payment.paid"
@@ -46,21 +48,13 @@ export function verifyWebhookSignature(
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-export async function dispatchSessionWebhook(
-  sessionId: string,
-  event: WebhookEventType
-): Promise<void> {
+async function buildDelivery(sessionId: string, event: WebhookEventType) {
   const session = await prisma.paymentSession.findUnique({
     where: { id: sessionId },
     include: { apiKey: true },
   });
-
-  if (!session || !session.apiKey?.webhookUrl) {
-    return;
-  }
-
-  const targetUrl = session.apiKey.webhookUrl;
-  const payloadObj = {
+  if (!session?.apiKey?.webhookUrl) return null;
+  const payload = JSON.stringify({
     id: `evt_${crypto.randomBytes(12).toString("hex")}`,
     type: event,
     createdAt: new Date().toISOString(),
@@ -78,23 +72,35 @@ export async function dispatchSessionWebhook(
       paidAt: session.paidAt?.toISOString() ?? null,
       metadata: session.metadata ? safeJsonParse(session.metadata) : null,
     },
-  };
+  });
+  const { webhookUrl: targetUrl, webhookSecret: secret } = session.apiKey;
+  return { sessionId, event, targetUrl: targetUrl as string, payload, secret };
+}
 
-  const payload = JSON.stringify(payloadObj);
-  const result = await sendWebhook(targetUrl, event, payload, session.apiKey.webhookSecret);
+export async function dispatchSessionWebhook(sessionId: string, event: WebhookEventType) {
+  const delivery = await buildDelivery(sessionId, event);
+  if (!delivery) return;
+  const { secret, ...record } = delivery;
+  const result = await sendWebhook(record.targetUrl, event, record.payload, secret);
+  await prisma.webhookDelivery.create({
+    data: { ...record, ...result, nextAttemptAt: result.delivered ? null : nextAttempt(1) },
+  });
+}
+
+export async function queueSessionWebhook(sessionId: string, event: WebhookEventType) {
+  const delivery = await buildDelivery(sessionId, event);
+  if (!delivery) return;
+  const { secret, ...record } = delivery;
   await prisma.webhookDelivery.create({
     data: {
-      sessionId: session.id,
-      event,
-      targetUrl,
-      payload,
-      ...result,
-      nextAttemptAt: result.delivered ? null : nextAttempt(1),
+      ...record,
+      signature: signWebhookPayload(record.payload, secret),
+      attempts: 0,
+      nextAttemptAt: new Date(),
     },
   });
 }
 
-/** Waits after the 1st, 2nd, ... failed attempt. About nine hours in total. */
 const RETRY_DELAYS_MINUTES = [1, 5, 30, 120, 360];
 
 function nextAttempt(attemptsMade: number): Date | null {
@@ -102,10 +108,31 @@ function nextAttempt(attemptsMade: number): Date | null {
   return minutes === undefined ? null : new Date(Date.now() + minutes * 60_000);
 }
 
-/**
- * Sends failed webhooks again. The payload, and so the event id, stays the same,
- * which lets the receiver ignore an event it already handled.
- */
+type DeliveryWithKey = Prisma.WebhookDeliveryGetPayload<{
+  include: { session: { include: { apiKey: true } } };
+}>;
+
+async function sendAgain(delivery: DeliveryWithKey) {
+  const { apiKey } = delivery.session;
+  if (!apiKey?.webhookUrl) return null;
+  const result = await sendWebhook(
+    apiKey.webhookUrl,
+    delivery.event,
+    delivery.payload,
+    apiKey.webhookSecret
+  );
+  const attempts = delivery.attempts + 1;
+  return prisma.webhookDelivery.update({
+    where: { id: delivery.id },
+    data: {
+      ...result,
+      targetUrl: apiKey.webhookUrl,
+      attempts,
+      nextAttemptAt: result.delivered ? null : nextAttempt(attempts),
+    },
+  });
+}
+
 export async function retryDueWebhooks(): Promise<number> {
   const due = await prisma.webhookDelivery.findMany({
     where: { nextAttemptAt: { lte: new Date() } },
@@ -113,57 +140,51 @@ export async function retryDueWebhooks(): Promise<number> {
     orderBy: { nextAttemptAt: "asc" },
     take: 20,
   });
-
   await Promise.all(
     due.map(async (delivery) => {
-      // Claim it first so two servers never send the same retry.
       const { count } = await prisma.webhookDelivery.updateMany({
         where: { id: delivery.id, nextAttemptAt: delivery.nextAttemptAt },
         data: { nextAttemptAt: null },
       });
-      const apiKey = delivery.session.apiKey;
-      if (count === 0 || !apiKey?.webhookUrl) return;
-
-      // The merchant may have corrected the address since the first attempt.
-      const result = await sendWebhook(
-        apiKey.webhookUrl,
-        delivery.event,
-        delivery.payload,
-        apiKey.webhookSecret
-      );
-      const attempts = delivery.attempts + 1;
-      await prisma.webhookDelivery.update({
-        where: { id: delivery.id },
-        data: {
-          ...result,
-          targetUrl: apiKey.webhookUrl,
-          attempts,
-          nextAttemptAt: result.delivered ? null : nextAttempt(attempts),
-        },
-      });
+      if (count > 0) await sendAgain(delivery);
     })
   );
   return due.length;
 }
 
+export async function resendWebhook(merchantId: string, id: string) {
+  const delivery = await prisma.webhookDelivery.findFirst({
+    where: { id, session: { merchantId } },
+    include: { session: { include: { apiKey: true } } },
+  });
+  return delivery && sendAgain(delivery);
+}
+
+export function sendTestWebhook(url: string, secret: string) {
+  const payload = JSON.stringify({
+    id: `evt_${crypto.randomBytes(12).toString("hex")}`,
+    type: "webhook.test",
+    createdAt: new Date().toISOString(),
+    data: { message: "Test from your InstaPay gateway" },
+  });
+  return sendWebhook(url, "webhook.test", payload, secret);
+}
+
 async function sendWebhook(url: string, event: string, payload: string, secret: string) {
   const signature = signWebhookPayload(payload, secret);
   try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
+    const res = await postWebhook(
+      url,
+      {
         "Content-Type": "application/json",
         "User-Agent": "InstaPay-Open-Gateway/1.0",
         "X-InstaPay-Event": event,
         "X-InstaPay-Signature": signature,
       },
-      body: payload,
-      // Following a redirect would turn this into an empty GET that looks delivered.
-      redirect: "manual",
-      signal: AbortSignal.timeout(8000),
-    });
-    const responseBody = (await res.text()).slice(0, 1000);
-    return { signature, statusCode: res.status, responseBody, delivered: res.ok };
+      payload
+    );
+    const delivered = res.status >= 200 && res.status < 300;
+    return { signature, statusCode: res.status, responseBody: res.body, delivered };
   } catch (err) {
     const responseBody = err instanceof Error ? err.message : "Network error";
     return { signature, statusCode: null, responseBody, delivered: false };

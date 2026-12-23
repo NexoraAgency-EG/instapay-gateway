@@ -1,8 +1,3 @@
-/**
- * InstaPay Open Gateway payment button.
- *   <script src="https://YOUR-GATEWAY/button.js" data-button="btn_..." async></script>
- * Optional: data-label="..." to change the text.
- */
 (function () {
   var script = document.currentScript;
   if (!script) return;
@@ -15,7 +10,7 @@
   link.href = new URL("/buy/" + id, script.src).href;
   link.textContent = script.getAttribute("data-label") || "ادفع بـ InstaPay";
   link.style.cssText =
-    "display:inline-block;box-sizing:border-box;padding:12px 24px;border-radius:12px;" +
-    "background:#5b2d82;color:#fff;font:700 15px/1.4 system-ui,sans-serif;text-decoration:none";
+    "display:inline-block;box-sizing:border-box;padding:13px 28px;border-radius:999px;" +
+    "background:#1656d6;color:#fff;font:700 16px/1.4 system-ui,sans-serif;text-decoration:none";
   script.parentNode.insertBefore(link, script);
 })();

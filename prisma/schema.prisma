@@ -7,10 +7,46 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// One business using the gateway. Every other record belongs to exactly one.
+model Merchant {
+  id          String           @id @default(cuid())
+  name        String
+  status      String           @default("PENDING") // PENDING | ACTIVE | SUSPENDED
+  contactName String?
+  phone       String?
+  about       String? // what they told Nexora when asking for access
+  approvedAt  DateTime?
+  createdAt   DateTime         @default(now())
+  settings    GatewaySettings?
+  users       User[]
+  apiKeys     ApiKey[]
+  sessions    PaymentSession[]
+  smsLogs     IncomingSmsLog[]
+  devices     Device[]
+  pairings    DevicePairing[]
+  balances    BankBalance[]
+  payButtons  PayButton[]
+
+  @@index([status])
+}
+
+/// A merchant's login. Nexora's own login comes from the environment instead.
+model User {
+  id           String    @id @default(cuid())
+  merchantId   String
+  merchant     Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  email        String    @unique // lower case
+  passwordHash String
+  tokenVersion Int       @default(0) // raising it signs the user out everywhere
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+}
+
 model GatewaySettings {
-  id                     String   @id @default("default")
-  merchantName           String   @default("NileCraft Store")
-  ipaAddress             String   @default("nilecraft@instapay")
+  id                     String   @id // the merchant's id
+  merchant               Merchant @relation(fields: [id], references: [id], onDelete: Cascade)
+  merchantName           String
+  ipaAddress             String   @default("") // empty = no orders can be created yet
   instapayLink           String?
   brandColor             String   @default("#5B2D82")
   verificationMode       String   @default("HYBRID") // HYBRID | SMS_WEBHOOK | RECEIPT_APPROVAL | TELEGRAM_ONLY
@@ -18,7 +54,7 @@ model GatewaySettings {
   autoApproveOnOcrMatch  Boolean  @default(false)
   enableUniqueCents      Boolean  @default(true)
   sessionExpiryMinutes   Int      @default(30)
-  smsWebhookSecret       String   @default("") // set by getOrCreateSettings(); empty rejects every SMS
+  smsWebhookSecret       String   @default("") // set on creation; empty rejects every SMS
   allowedSmsSenders      String   @default("") // comma-separated; empty = every SMS match waits for review
   maxAutoApprovePiasters Int?     @default(100000) // above this a person must approve; null = no limit
   telegramBotToken       String?
@@ -30,6 +66,8 @@ model GatewaySettings {
 
 model ApiKey {
   id            String           @id @default(cuid())
+  merchantId    String
+  merchant      Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   name          String
   keyPrefix     String
   keyHash       String           @unique
@@ -43,6 +81,8 @@ model ApiKey {
 
 model PaymentSession {
   id                   String            @id
+  merchantId           String
+  merchant             Merchant          @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   orderRef             String?
   title                String
   description          String?
@@ -66,6 +106,8 @@ model PaymentSession {
   ocrExtractedJson     String?
   reviewNote           String?
   apiKeyId             String?
+  idempotencyKey       String?
+  requestHash          String?
   apiKey               ApiKey?           @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
   expiresAt            DateTime
   paidAt               DateTime?
@@ -76,13 +118,17 @@ model PaymentSession {
   smsLogs              IncomingSmsLog[]
   webhookDeliveries    WebhookDelivery[]
 
-  @@index([status, payablePiasters])
-  @@index([orderRef])
-  @@index([createdAt])
+  @@unique([apiKeyId, idempotencyKey])
+  @@index([merchantId, status, payablePiasters])
+  @@index([merchantId, amountPiasters, createdAt])
+  @@index([merchantId, createdAt])
+  @@index([status, expiresAt])
 }
 
 model IncomingSmsLog {
   id                    String          @id @default(cuid())
+  merchantId            String
+  merchant              Merchant        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   sender                String
   rawMessage            String
   parsedAmountPiasters  Int?
@@ -99,13 +145,15 @@ model IncomingSmsLog {
   eventId               String?         @unique // set by the phone so a retried upload is processed once
   createdAt             DateTime        @default(now())
 
-  @@index([createdAt])
-  @@index([parsedAmountPiasters, createdAt])
+  @@index([merchantId, createdAt])
+  @@index([merchantId, parsedRef])
 }
 
 /// A phone running the listener app. Its token is stored hashed.
 model Device {
   id               String           @id @default(cuid())
+  merchantId       String
+  merchant         Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   name             String
   tokenHash        String           @unique
   isActive         Boolean          @default(true)
@@ -123,21 +171,29 @@ model Device {
 
 /// One-time code shown as a QR in the dashboard. Only its hash is stored.
 model DevicePairing {
-  codeHash  String    @id
-  expiresAt DateTime
-  usedAt    DateTime?
+  codeHash   String    @id
+  merchantId String
+  merchant   Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  usedAt     DateTime?
 }
 
 /// Last balance proven genuine for a bank sender. See src/lib/balance.ts.
 model BankBalance {
-  sender          String   @id
+  sender          String
   balancePiasters Int
   updatedAt       DateTime @updatedAt
+  merchantId      String
+  merchant        Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([merchantId, sender])
 }
 
 /// Fixed-price button or reusable link. The price lives here, never in the page.
 model PayButton {
   id             String           @id
+  merchantId     String
+  merchant       Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   title          String
   amountPiasters Int
   successUrl     String?

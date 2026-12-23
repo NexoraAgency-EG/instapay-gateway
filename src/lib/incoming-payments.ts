@@ -1,28 +1,24 @@
 import { prisma } from "./db";
 import { amountReviewReason, isAllowedSender, parseSenderList } from "./auto-approve";
 import { proveByBalance } from "./balance";
-import { expireStaleSessions, getOrCreateSettings, markSessionPaid } from "./sessions";
+import { getSettings } from "./merchants";
+import { expireStaleSessions, markSessionPaid } from "./sessions";
 import { parseIncomingPaymentMessage, type ParsedSmsPayment } from "./sms-parser";
 import { sendTelegramReviewNotification } from "./telegram";
 import { dispatchSessionWebhook } from "./webhooks";
 
-/** Bank messages lag behind the transfer, so allow a little after expiry. */
 const EXPIRY_GRACE_MS = 10 * 60 * 1000;
-/** Tolerates clocks that differ between the phone and the server. */
 const CLOCK_SKEW_MS = 2 * 60 * 1000;
-/** A phone may be offline for a while; older messages need a person. */
 const MAX_MESSAGE_AGE_MS = 24 * 60 * 60 * 1000;
-/** The SMS and the app notification of one transfer arrive this close together. */
 const ECHO_WINDOW_MS = 15 * 60 * 1000;
 
-/** Apps whose notifications carry text written by anyone. Mirrors AppTrust.kt. */
 const SHOWS_OTHERS_TEXT =
   /whatsapp|telegram|messag|\bsms\b|truecaller|viber|signal|discord|slack|skype|wechat|tencent|facebook|instagram|snapchat|\bmail|gmail|outlook|browser|chrome|firefox|opera|com\.microsoft\.appmanager|imoim|\bline\b/i;
 
 export type MessageSource = "SMS" | "APP";
 
 export interface IncomingMessage {
-  /** SMS sender name, or the package name of the app that posted a notification. */
+  merchantId: string;
   sender: string;
   message: string;
   source: MessageSource;
@@ -42,18 +38,8 @@ export interface IncomingResult {
   reviewReason?: string | null;
 }
 
-/**
- * Matches one bank message to an order and confirms it when that is safe.
- *
- * How far a message is trusted:
- * - A notification from a bank app the merchant chose is confirmed at any amount:
- *   Android itself reports which app posted it, so an SMS cannot imitate it.
- * - An SMS whose balance continues the last proven one is confirmed at any amount.
- * - Any other SMS from a chosen bank is confirmed only up to the merchant's limit.
- * - Everything else never confirms an order.
- */
 export async function processIncomingPayment(input: IncomingMessage): Promise<IncomingResult> {
-  const { sender, message, source, device, eventId } = input;
+  const { merchantId, sender, message, source, device, eventId } = input;
 
   if (eventId) {
     const seen = await prisma.incomingSmsLog.findUnique({ where: { eventId } });
@@ -61,7 +47,7 @@ export async function processIncomingPayment(input: IncomingMessage): Promise<In
   }
 
   await expireStaleSessions();
-  const settings = await getOrCreateSettings();
+  const settings = await getSettings(merchantId);
   const parsed = parseIncomingPaymentMessage(message, sender);
 
   const now = Date.now();
@@ -75,6 +61,7 @@ export async function processIncomingPayment(input: IncomingMessage): Promise<In
   ): Promise<IncomingResult> => {
     const log = await prisma.incomingSmsLog.create({
       data: {
+        merchantId,
         sender,
         rawMessage: message,
         source,
@@ -92,15 +79,13 @@ export async function processIncomingPayment(input: IncomingMessage): Promise<In
     return { ok: true, status: extra.status ?? logStatus, parsed, logId: log.id };
   };
 
-  // A phone only speaks for the banks chosen on it; other forwarders use the
-  // list in the dashboard settings.
   const allowed = device
     ? parseSenderList(source === "APP" ? device.appPackages : device.smsSenders, 100)
     : parseSenderList(settings.allowedSmsSenders);
   const isAllowed = isAllowedSender(sender, allowed);
 
   if (!parsed.isCredit || parsed.amountPiasters === null) {
-    if (isAllowed && source === "SMS" && parsed.isDebit) await proveByBalance(sender, parsed);
+    if (isAllowed && source === "SMS" && parsed.isDebit) await proveByBalance(merchantId, sender, parsed);
     return record("IGNORED", parsed.isCredit ? "Could not extract EGP amount" : "Not a credit notification");
   }
 
@@ -116,12 +101,10 @@ export async function processIncomingPayment(input: IncomingMessage): Promise<In
     });
   }
 
-  // Checked for every genuine-looking message, matched or not, because each one
-  // moves the balance that the next message has to continue.
   const isProven =
-    (source === "APP" && isAllowed) || (isAllowed && (await proveByBalance(sender, parsed)));
+    (source === "APP" && isAllowed) || (isAllowed && (await proveByBalance(merchantId, sender, parsed)));
 
-  const sameTransfer = await findEarlierMessage(parsed, source, receivedAt);
+  const sameTransfer = await findEarlierMessage(merchantId, parsed, source, receivedAt);
   if (sameTransfer) {
     const session = sameTransfer.matchedSession;
     const canUpgrade =
@@ -138,6 +121,7 @@ export async function processIncomingPayment(input: IncomingMessage): Promise<In
 
   const candidates = await prisma.paymentSession.findMany({
     where: {
+      merchantId,
       payablePiasters: parsed.amountPiasters,
       status: { in: ["PENDING", "UNDER_REVIEW", "EXPIRED"] },
       expiresAt: { gt: new Date(receivedAt - EXPIRY_GRACE_MS) },
@@ -182,6 +166,7 @@ export async function processIncomingPayment(input: IncomingMessage): Promise<In
   let applied: boolean;
   if (reviewReason === null) {
     const result = await markSessionPaid({
+      merchantId,
       sessionId: target.id,
       verificationMethod: source === "APP" ? "APP_AUTO" : "SMS_AUTO",
       allowExpired: true,
@@ -209,8 +194,6 @@ export async function processIncomingPayment(input: IncomingMessage): Promise<In
     applied = count > 0;
   }
 
-  // Another message or a reviewer closed the session first: this money still
-  // needs a human, so keep it visible as unmatched.
   if (!applied) {
     return record("UNMATCHED", `Session ${target.id} was closed before this message was applied`);
   }
@@ -241,19 +224,15 @@ export async function processIncomingPayment(input: IncomingMessage): Promise<In
   return { ...result, sessionId: target.id, autoApproved: reviewReason === null, reviewReason };
 }
 
-/**
- * Finds a message about the same transfer that already matched an order: the
- * same reference, or the same amount from the other channel moments ago when one
- * of the two carries no reference.
- */
 async function findEarlierMessage(
+  merchantId: string,
   parsed: ParsedSmsPayment,
   source: MessageSource,
   receivedAt: number
 ) {
   if (parsed.reference) {
     const sameReference = await prisma.incomingSmsLog.findFirst({
-      where: { parsedRef: parsed.reference, status: "MATCHED" },
+      where: { merchantId, parsedRef: parsed.reference, status: "MATCHED" },
       include: { matchedSession: true },
       orderBy: { createdAt: "desc" },
     });
@@ -261,6 +240,7 @@ async function findEarlierMessage(
   }
   return prisma.incomingSmsLog.findFirst({
     where: {
+      merchantId,
       status: "MATCHED",
       source: source === "APP" ? "SMS" : "APP",
       parsedAmountPiasters: parsed.amountPiasters,

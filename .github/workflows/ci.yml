@@ -1,0 +1,62 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run setup
+      - run: npm test
+      - run: npm run build
+      - run: npx tsc --noEmit
+      - run: npm audit --omit=dev --audit-level=high
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      ADMIN_PASSWORD: ci-only-password
+      SESSION_SECRET: ci-only-value-ci-only-value-ci-only-value
+      DOMAIN: localhost
+    steps:
+      - uses: actions/checkout@v4
+      - name: Single business
+        run: |
+          docker compose up -d --build --wait
+          curl --fail http://localhost:3000/api/health
+          curl --fail --silent http://localhost:3000/docs/api | grep -q "/api/v1/sessions"
+          docker compose exec -T gateway node scripts/db-backup.mjs
+          file=$(docker compose exec -T gateway sh -c "ls data/backups | tail -1" | tr -d '\r')
+          docker compose stop gateway
+          docker compose run --rm --no-deps gateway sh -c "rm -f data/gateway.db-wal data/gateway.db-shm && cp data/backups/$file data/gateway.db"
+          docker compose up -d --wait
+          curl --fail http://localhost:3000/api/health
+          docker compose down
+      - name: Many merchants behind HTTPS
+        run: |
+          docker compose -f docker-compose.hosted.yml up -d --build --wait
+          curl --fail --insecure --retry 5 --retry-all-errors https://localhost/api/health
+          curl --fail --insecure --silent https://localhost/signup > /dev/null
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        working-directory: apps/android
+  woocommerce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: find apps/woocommerce -name '*.php' -print0 | xargs -0 -n1 php -l

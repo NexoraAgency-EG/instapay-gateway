@@ -8,11 +8,9 @@ import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
-/** Bank SMS. The sender name can be faked, so the gateway trusts these only up to a limit. */
 class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
-        // One long SMS arrives as several parts.
         val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
         val sender = parts.firstOrNull()?.displayOriginatingAddress?.trim() ?: return
         val text = parts.joinToString("") { it.displayMessageBody.orEmpty() }.trim()
@@ -38,10 +36,8 @@ class SmsReceiver : BroadcastReceiver() {
     }
 }
 
-/** Bank app notifications. Android reports the posting app, which an SMS cannot fake. */
 class BankNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
-        // Catch transfers that arrived while Android had this service stopped.
         runCatching { activeNotifications }.getOrNull()?.forEach(::handle)
     }
 

@@ -1,182 +1,75 @@
 <div align="center">
-  <img src="./public/logos/instapay-dark.png" alt="InstaPay" height="58" />
-  &nbsp;&nbsp;&nbsp;&nbsp;
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./public/logos/nexora-light.png" />
-    <img src="./public/logos/nexora-dark.png" alt="Nexora Agency" height="46" />
+    <img src="./public/logos/nexora-dark.png" alt="Nexora" height="56" />
   </picture>
 
-  <h1>InstaPay Open Gateway — بوابة دفع إنستاباي</h1>
+  <h1>InstaPay Gateway by Nexora</h1>
+
+  <p>استقبل تحويلات InstaPay على حسابك مباشرة، والأوردر يتأكد لوحده من رسالة البنك.</p>
+  <p>Take InstaPay transfers straight into your own account and let the bank message confirm the order.</p>
 
   <p>
-    <strong>Developed by <a href="https://nexora-portal.com/">Nexora Agency</a></strong>
-  </p>
-
-  <p>
-    <a href="#license-non-commercial">License: PolyForm Noncommercial 1.0.0 (Personal Use Only)</a> •
-    <a href="#quick-start">Quick Start</a> •
-    <a href="#rest-api-integration">REST API</a> •
-    <a href="#automatic-confirmation">Android App</a> •
-    <a href="#woocommerce">WooCommerce</a>
+    <a href="docs/ar/start.md"><b>الشرح بالعربي</b></a> ·
+    <a href="docs/en/start.md"><b>English docs</b></a> ·
+    <a href="docs/en/api.md">API</a> ·
+    <a href="https://github.com/NexoraAgency-EG/instapay-gateway/releases/latest">Downloads</a> ·
+    <a href="https://nexora-portal.com/">Nexora</a>
   </p>
 </div>
 
----
+![صفحة البداية](docs/images/home.png)
 
-## ⚠️ Important Licensing Notice (للاستخدام الفردي فقط)
+## الفكرة
 
-> **This repository is source-available and FREE for personal, educational, and non-commercial use ONLY.**  
-> **Commercial use, multi-tenant hosting, or offering this software as a paid SaaS is strictly prohibited** without a separate written commercial license from **[Nexora Agency](https://nexora-portal.com/)**, as Nexora offers the hosted commercial SaaS edition.
->
-> **تنبيه الترخيص:** هذا المشروع مفتوح المصدر ومجاني **للاستخدام الفردي والشخصي فقط**. لا يُسمح باستخدامه تجارياً أو إعادة بيعه كـ SaaS بدون ترخيص تجاري من شركة **نكسورا (Nexora)**، حيث نعمل على توفيره كخدمة SaaS رسمية.
+كل أوردر بياخد مبلغ مختلف بالقروش، زي `450.17`. لما البنك يبعت رسالة إن المبلغ ده وصل، البوابة تعرف الأوردر وتأكده وتبلّغ موقعك. الفلوس بتروح من العميل لحسابك على طول ومش بتعدي على حد.
 
----
+- **صفحة دفع** بالعربي والإنجليزي، فيها زرار بيفتح InstaPay ورمز QR.
+- **تأكيد تلقائي** من إشعار تطبيق البنك أو رسائله عن طريق تطبيق أندرويد، وحماية من الرسائل المزيفة.
+- **موافقة يدوية** من لوحة التحكم أو Telegram لأي عملية مش واضحة.
+- **ربط سهل:** رابط دفع، أو زرار بسطر واحد، أو إضافة ووكومرس، أو API بإشعارات موقّعة.
 
-## Features
+## جرّبها على جهازك
 
-- **Bilingual Checkout (`/pay/[id]`)**: Arabic (RTL) & English (LTR) switcher, **InstaPay & Nexora branding**, dynamic QR code, 1-click IPA & exact amount copy, live countdown timer, and automatic status polling.
-- **Direct InstaPay App Launch (`ipn.eg/S/...`)**: Configure a global store InstaPay link or pass a custom `instapayLink` per checkout session/payment link so users tap one button to open the InstaPay mobile app directly.
-- **Multi-Channel Payment Verification**:
-  1. **Bank SMS / Notification Auto-Match (`/api/webhooks/sms`)**: Parses Arabic & English bank/IPN alerts (including Arabic-Indic numerals `٠١٢٣`) and confirms matching orders automatically.
-  2. **Unique Micro-Piasters Anti-Collision**: Optionally appends `.01–.99 EGP` so simultaneous orders of the same base amount never collide.
-  3. **Receipt Upload + Pluggable OCR**: Upload transfer screenshots and/or transaction references; optional **OpenAI Vision** or **Gemini Vision** parses receipts automatically.
-  4. **Telegram Bot 1-Click Approval (`/api/webhooks/telegram`)**: Receive instant alerts with inline **Approve / Reject** buttons.
-  5. **Merchant Console (`/dashboard`)**: Full transaction review, receipt viewer, built-in Bank SMS simulator, API keys, webhook logs & retry, and live settings.
-- **Android App (`apps/android`)**: Reads the bank app notifications and bank SMS you choose and confirms orders without you. Connects by QR, keeps messages while offline, and Telegram warns you if the phone goes silent.
-- **WooCommerce Plugin & One-Line Pay Button**: Connect a store with an address and an API key, or paste one `<script>` line in any website.
-- **Stripe-Style REST API & HMAC-SHA256 Webhooks (`/api/v1/sessions`)**.
-
----
-
-## Quick Start
+محتاج Node.js 22 أو أحدث.
 
 ```bash
+git clone https://github.com/NexoraAgency-EG/instapay-gateway.git
+cd instapay-gateway
 npm install
-cp .env.example .env
-npx prisma generate
-npx prisma db push
-npm run db:seed
+npm run setup
 npm run dev
 ```
 
-- Landing Page: `http://localhost:3000`
-- Demo Checkout: `http://localhost:3000/pay/cs_demo_pending_01`
-- Merchant Dashboard: `http://localhost:3000/dashboard` (log in with `ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env`)
+كلمة سر لوحة التحكم بتظهر في آخر سطر من `npm run setup`. للتشغيل على سيرفر بـDocker شوف [التثبيت](docs/ar/install.md). ولو مش عايز تثبّت حاجة، [كلّم نكسورا](https://nexora-portal.com/) وخد حساب جاهز.
 
----
+## الشرح
 
-## REST API Integration
-
-### Create a Payment Session
-
-```bash
-curl -X POST http://localhost:3000/api/v1/sessions \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "amount": 350,
-    "title": "Order #1050",
-    "orderRef": "ORD-1050",
-    "instapayLink": "https://ipn.eg/S/yourname/instapay/...",
-    "customerName": "Ahmed Ali",
-    "successUrl": "https://yourstore.com/orders/1050/success"
-  }'
-```
-
-### Verify Outbound Webhooks (`X-InstaPay-Signature`)
-
-```ts
-import crypto from "node:crypto";
-
-export function verifyInstaPayWebhook(rawBody: string, header: string, secret: string) {
-  const parts = Object.fromEntries(header.split(",").map((p) => p.split("=")));
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(`${parts.t}.${rawBody}`)
-    .digest("hex");
-  return crypto.timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected));
-}
-```
-
-Failed webhooks are sent again after 1, 5, 30, 120 and 360 minutes with the same event `id`. Answer with a 2xx status; redirects count as failures.
-
----
-
-## Automatic Confirmation
-
-### 1. Connect the phone
-
-1. Host the gateway on an `https://` address and set `APP_URL` to it.
-2. Build the app with JDK 17 and the Android SDK, then install `app/build/outputs/apk/debug/app-debug.apk` on the phone that receives your bank messages:
-   ```bash
-   cd apps/android && ./gradlew assembleDebug
-   ```
-   For a signed release build, create `apps/android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) and run `./gradlew assembleRelease`. Keep the keystore private and backed up.
-3. **Dashboard → Phone & Buttons → Connect a Phone**, then scan the QR with the phone's camera.
-4. In the app, allow its permissions and choose your bank app, bank SMS name, or both.
-
-### 2. What is confirmed without you
-
-| Message | Confirmed automatically |
+| العربي | English |
 | --- | --- |
-| Notification from the bank app you chose | Any amount |
-| SMS from your bank whose balance continues the last known one | Any amount |
-| Any other SMS from your bank | Up to **Auto-Approve Up To** |
-| Anything else | Never |
+| [البداية](docs/ar/start.md) | [Getting started](docs/en/start.md) |
+| [ربط الموبايل](docs/ar/phone.md) | [Connect a phone](docs/en/phone.md) |
+| [التأكيد وحدوده](docs/ar/confirmation.md) | [Confirmation and its limits](docs/en/confirmation.md) |
+| [ربط المتجر](docs/ar/stores.md) | [Connect a store](docs/en/stores.md) |
+| [مرجع الـAPI](docs/ar/api.md) | [API reference](docs/en/api.md) |
+| [الإشعارات](docs/ar/webhooks.md) | [Webhooks](docs/en/webhooks.md) |
+| [التثبيت](docs/ar/install.md) | [Installation](docs/en/install.md) |
+| [لتجار كتير](docs/ar/operate.md) | [Many merchants](docs/en/operate.md) |
+| [الأمان والبيانات](docs/ar/security.md) | [Security and data](docs/en/security.md) |
+| [حل المشاكل](docs/ar/troubleshooting.md) | [Troubleshooting](docs/en/troubleshooting.md) |
 
-An SMS sender name can be faked, but the app that posts a notification cannot. For the balance check, enter your current balance once under **Phone & Buttons**. If a bank message is missed the check stops matching, and the limit applies until you enter the balance again.
+The gateway serves the same pages at `/docs`, with your own address in the examples. If you change the code, read [how it works](docs/ARCHITECTURE.md) and [AGENTS.md](AGENTS.md).
 
-A wrong amount, or a transfer sent after the order expired, always needs you.
+## How it works
 
-The app sends only messages that mention money, from the banks you choose. One-time passwords stay on the phone.
+Every order gets its own amount, down to the piaster, such as `450.17`. When the bank reports that amount, the gateway knows the order, confirms it and notifies your site. Money goes from the customer straight to the merchant.
 
-## WooCommerce
+It includes a bilingual payment page, an Android app that reads messages from the bank you choose, protection against faked bank messages, manual approval in the dashboard or on Telegram, a WooCommerce plugin, a one-line payment button, and a REST API with signed webhooks. It runs for one business on its own machine, or for many merchants on one domain.
 
-1. Zip `apps/woocommerce/nexora-instapay-gateway` and upload it under **Plugins → Add New → Upload**.
-2. Create an API key for the store in the gateway dashboard.
-3. **WooCommerce → Settings → Payments → InstaPay**: enter the gateway address and the key, then save. The store currency must be EGP.
+InstaPay has no official merchant API. This project is independent and is not affiliated with InstaPay, which is a trademark of its owner.
 
-## Pay Button
+## الترخيص · License
 
-Create a button under **Dashboard → Phone & Buttons** and paste its code in any website, or share its `/buy/...` link. The price is stored on the gateway, so a visitor cannot change it.
+مجاني للاستخدام الشخصي وغير التجاري. الاستخدام التجاري أو تقديمه كخدمة للغير محتاج ترخيص مكتوب من [نكسورا](https://nexora-portal.com/).
 
-```html
-<script src="https://your-gateway-domain.com/button.js" data-button="btn_..." async></script>
-```
-
----
-
-## Other SMS Forwarders
-
-Use this only if you do not use the Android app above.
-
-Point **SMS Forwarder**, **MacroDroid**, or **Tasker** on your bank-SMS phone to:
-
-- **URL**: `https://your-gateway-domain.com/api/webhooks/sms`
-- **Header**: `x-webhook-secret: YOUR_SMS_WEBHOOK_SECRET`
-- **JSON Body**:
-```json
-{
-  "sender": "{sms_sender}",
-  "message": "{sms_body}"
-}
-```
-
-The secret is generated per install; copy it from **Dashboard → Gateway Settings**.
-
----
-
-## Before Going Live
-
-- Set a private `ADMIN_PASSWORD` and a random `SESSION_SECRET` of 32+ characters (`openssl rand -hex 32`). In production, login stays locked until both are set.
-- For Telegram approval buttons, set `APP_URL` to your public `https://` address, then save **Gateway Settings** once to register the webhook.
-- Add your bank's SMS sender name to **Allowed Bank SMS Senders**. While the list is empty, every SMS match waits for your approval.
-- Set **Auto-Approve Up To** to the largest payment you would risk on a fake SMS (default 1,000 EGP). Larger payments wait for your approval.
-- Try real messages from your bank in the dashboard's SMS simulator. Wording that is not recognised is ignored, never confirmed.
-
----
-
-## License & Commercial SaaS
-
-Licensed under **PolyForm Noncommercial License 1.0.0** — see [LICENSE](./LICENSE).  
-For commercial / SaaS licensing, visit **[nexora-portal.com](https://nexora-portal.com/)**.
+[PolyForm Noncommercial 1.0.0](LICENSE). Free for personal and non-commercial use. Commercial use, or offering it to others as a service, needs a written licence from [Nexora](https://nexora-portal.com/).
