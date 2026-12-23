@@ -45,7 +45,7 @@ describe("many merchants on one gateway", () => {
     for (const name of [
       "signup", "platform/merchants", "platform/merchants/[id]", "platform/open",
       "admin/login", "admin/password", "admin/overview", "admin/settings", "admin/sessions",
-      "admin/sessions/[id]/action", "admin/api-keys", "admin/api-keys/[id]/test", "admin/balances", "admin/buttons",
+      "admin/sessions/[id]/action", "admin/api-keys", "admin/api-keys/[id]/test", "admin/telegram/test", "admin/balances", "admin/buttons",
       "admin/devices/pairing", "admin/devices/[id]", "admin/receipts/[filename]",
       "admin/webhooks/[id]/resend", "v1/sessions", "v1/sessions/[id]", "v1/sessions/[id]/cancel",
       "v1/webhook", "webhooks/sms/[merchantId]", "webhooks/telegram/[merchantId]",
@@ -220,6 +220,27 @@ describe("many merchants on one gateway", () => {
       assert.equal((await call("v1/sessions/[id]", { headers, params })).status, 404);
       await call("v1/sessions/[id]/cancel", { method: "POST", headers, params });
       assert.equal(await statusOf(b.session.id), "PENDING");
+    });
+
+    it("tests only the merchant's own Telegram bot", async () => {
+      const a = await shop("alpha");
+      await shop("beta");
+      const sent: string[] = [];
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = async (input) => {
+        sent.push(String(input));
+        return Response.json({ ok: true });
+      };
+      try {
+        const body = { telegramBotToken: "••••saved", telegramChatId: "7" };
+        assert.equal((await call("admin/telegram/test", { method: "POST", body })).status, 401);
+        assert.equal((await call("admin/telegram/test", { method: "POST", body, cookie: a.cookie })).status, 200);
+        const empty = { method: "POST", body: { telegramChatId: "7" }, cookie: a.cookie };
+        assert.equal((await call("admin/telegram/test", empty)).status, 400);
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+      assert.deepEqual(sent, ["https://api.telegram.org/bot1:alpha/sendMessage"]);
     });
 
     it("matches bank messages only with the orders of the merchant who received them", async () => {

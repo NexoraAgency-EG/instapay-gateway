@@ -120,7 +120,7 @@ export const PATCH = route(async (req) => {
   if (current.ipaAddress && data.ipaAddress && data.ipaAddress !== current.ipaAddress) {
     await notifyMerchant(
       merchantId,
-      `⚠️ Your InstaPay address was changed to ${data.ipaAddress}. If this was not you, change your password now.`
+      `⚠️ عنوان InstaPay بتاعك اتغيّر لـ ${data.ipaAddress}\nلو مش أنت اللي غيّرته، غيّر كلمة السر دلوقتي.`
     );
   }
 

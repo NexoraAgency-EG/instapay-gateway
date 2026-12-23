@@ -79,7 +79,7 @@ Receipts are stored with a random name after their first bytes are checked, and 
 
 ## Pages
 
-- `LangProvider` holds the language from the `nx_lang` cookie. Write text as `t("عربي", "English")` next to where it is used. Server messages are English, and `localize()` in `client.ts` translates them.
+- `LangProvider` holds the language from the `nx_lang` cookie. Write text as `t("عربي", "English")` next to where it is used. Server messages are English, and `localize()` in `messages.ts` translates them. The Telegram bot always writes in Arabic.
 - `Button` and `Form` in `ui.tsx` lock from the first press until their work ends. Use them for everything that sends a request.
 - Colours, corners and fonts are the tokens at the top of `globals.css`. Fonts are bundled, so building needs no internet.
 

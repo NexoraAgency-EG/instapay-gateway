@@ -100,7 +100,7 @@ export function ConnectTab({ data, send, ask, notify, reload }: TabProps) {
                 {t("البنوك: ", "Banks: ")}
                 <bdi>{[d.smsSenders, d.appPackages].filter(Boolean).join(", ") || t("لسه متختارتش", "none chosen yet")}</bdi>
               </p>
-              {d.problem && <p dir="auto" className="font-bold text-bad">{d.problem}</p>}
+              {d.problem && <p dir="auto" className="font-bold text-bad">{localize(d.problem, lang)}</p>}
               <Button size="sm" variant="quiet" className="-ms-4 mt-1 !text-bad hover:!bg-bad-tint" onClick={() => disconnect(d.id, d.name)}>
                 {t("افصل", "Disconnect")}
               </Button>

@@ -106,6 +106,8 @@ describe("payment confirmation routes", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ipg-test-"));
   let ocrReply: Record<string, unknown> = {};
   const telegramMessages: string[] = [];
+  const telegramEdits: string[] = [];
+  let telegramError: { status: number; description: string } | null = null;
 
   let prisma: typeof import("../db").prisma;
   let sessions: typeof import("../sessions");
@@ -121,6 +123,12 @@ describe("payment confirmation routes", () => {
     globalThis.fetch = async (input, init) => {
       if (String(input).endsWith("/sendMessage")) {
         telegramMessages.push(JSON.parse(String(init?.body)).text);
+      }
+      if (String(input).endsWith("/editMessageText")) {
+        telegramEdits.push(JSON.parse(String(init?.body)).text);
+      }
+      if (telegramError && String(input).includes("api.telegram.org")) {
+        return Response.json({ ok: false, description: telegramError.description }, { status: telegramError.status });
       }
       const isOcr = String(input).includes("api.openai.com");
       const content = JSON.stringify(ocrReply);
@@ -256,7 +264,7 @@ describe("payment confirmation routes", () => {
     const above = await payBySms(501, "NBE");
     assert.equal(above.status, "UNDER_REVIEW");
     assert.equal(telegramMessages.length, 1);
-    assert.match(telegramMessages[0], /500\.50 EGP auto-approve limit/);
+    assert.match(telegramMessages[0], /500\.50 جنيه/);
 
     await configure({ maxAutoApprovePiasters: null });
     assert.equal((await payBySms(5000, "NBE")).status, "PAID");
@@ -268,7 +276,7 @@ describe("payment confirmation routes", () => {
       where: { id: merchantId },
       data: { telegramBotToken: BOT_TOKEN, telegramChatId: CHAT_ID },
     });
-    const session = await sessions.createPaymentSession({ merchantId, amountEgp: 400, title: "Order" });
+    const session = await sessions.createPaymentSession({ merchantId, amountEgp: 400, title: "Box <A&B>" });
     const press = (chatId: string | null, secret?: string) =>
       telegramRoute.POST(
         post(
@@ -276,6 +284,7 @@ describe("payment confirmation routes", () => {
           {
             callback_query: {
               id: "1",
+              from: { username: "ahmed_ali" },
               data: `approve:${session.id}`,
               ...(chatId ? { message: { chat: { id: chatId }, message_id: 1 } } : {}),
             },
@@ -293,6 +302,26 @@ describe("payment confirmation routes", () => {
 
     await press(CHAT_ID, secret);
     assert.equal(await status(session.id), "PAID");
+    assert.equal(telegramEdits.length, 1);
+    assert.match(telegramEdits[0], /الدفع اتأكد/);
+    assert.match(telegramEdits[0], /Box &lt;A&amp;B&gt;/);
+    assert.match(telegramEdits[0], /@ahmed_ali/);
+
+    await press(CHAT_ID, secret);
+    assert.match(telegramEdits[1], /متأكدة من قبل كده/);
+  });
+
+  it("explains why a Telegram test message did not arrive", async () => {
+    const { sendTelegramTest } = await import("../telegram");
+    assert.equal(await sendTelegramTest(BOT_TOKEN, CHAT_ID, "Shop"), null);
+    try {
+      telegramError = { status: 401, description: "Unauthorized" };
+      assert.match((await sendTelegramTest(BOT_TOKEN, CHAT_ID, "Shop"))!, /bot token/);
+      telegramError = { status: 400, description: "Bad Request: chat not found" };
+      assert.match((await sendTelegramTest(BOT_TOKEN, CHAT_ID, "Shop"))!, /press Start/);
+    } finally {
+      telegramError = null;
+    }
   });
 
   it("never turns a paid session back, and confirms it only once", async () => {

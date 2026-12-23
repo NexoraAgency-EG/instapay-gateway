@@ -126,8 +126,8 @@ async function submitProof(req: NextRequest, id: string) {
             senderIpa = ocr.extractedSenderIpa;
           }
           ocrSummary = ocr.extractedAmountPiasters
-            ? `${piastersToEgp(ocr.extractedAmountPiasters).toFixed(2)} EGP (${
-                ocr.amountMatchesExpected ? "Matches" : "Mismatch"
+            ? `${piastersToEgp(ocr.extractedAmountPiasters).toFixed(2)} جنيه (${
+                ocr.amountMatchesExpected ? "مطابق" : "مختلف عن المطلوب"
               })`
             : ocr.error || "Could not read amount";
           ocrAutoMatched =

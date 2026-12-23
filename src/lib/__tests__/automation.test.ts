@@ -342,9 +342,9 @@ describe("automatic confirmation", () => {
       await devices.alertOfflineDevices();
       await devices.alertOfflineDevices();
       assert.equal(telegram.length, 1);
-      assert.match(telegram[0], /Shop phone has not reported/);
+      assert.match(telegram[0], /Shop phone فاصل/);
       await heartbeat({});
-      assert.match(telegram[1], /back online/);
+      assert.match(telegram[1], /رجع يتصل/);
     });
 
     it("sends a failed webhook again with the same event and a fresh signature", async () => {
