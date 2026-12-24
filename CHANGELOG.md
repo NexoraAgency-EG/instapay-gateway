@@ -4,6 +4,18 @@ Every change made to this repository is documented here in detail so multiple ag
 
 ---
 
+## [2026-12-24] — Hosted Site Taken Down, Cron Advice Corrected (branch `docs/no-live-site`)
+**Summary**: Nexora's hosted site is being removed from the shared plan until a server of its own is ready. Documentation only.
+
+- `README.md`: removed the links to the live site and its sign-up page.
+- `docs/{ar,en}/install.md`: the cron job for managed hosting runs every 4 minutes and restarts the app when it does not answer. Hostinger stops an app after 5 minutes without a visit. With a 15-minute interval the app kept starting again, and one start hung for about 11 minutes, probably at the plan's process limit; touching `tmp/restart.txt` fixed it. The full cron command has not been run as a cron job.
+- The site at `instapay-gateway.nexora-portal.com` mentioned in older entries is no longer maintained.
+
+### Verification
+- `npm test`: 99/99 passing. `npx tsc --noEmit`: 0 errors. `npm run build`: passed.
+
+---
+
 ## [2026-12-24] — Page Polish, Simultaneous Orders and Repository Files (branch `feat/polish-and-repo`)
 **Summary**: New merchants are guided through setup, several page problems on phones are fixed, orders that arrive together no longer fail, and the repository has its contribution files.
 

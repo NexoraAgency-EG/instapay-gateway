@@ -13,7 +13,6 @@
     <a href="https://github.com/NexoraAgency-EG/instapay-gateway/actions/workflows/ci.yml"><img src="https://github.com/NexoraAgency-EG/instapay-gateway/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
   </p>
   <p>
-    <a href="https://instapay-gateway.nexora-portal.com"><b>الموقع · Live</b></a> ·
     <a href="docs/ar/start.md"><b>الشرح بالعربي</b></a> ·
     <a href="docs/en/start.md"><b>English docs</b></a> ·
     <a href="docs/en/api.md">API</a> ·
@@ -49,7 +48,7 @@ npm run setup
 npm run dev
 ```
 
-كلمة سر لوحة التحكم بتظهر في آخر سطر من `npm run setup`. للتشغيل على سيرفر بـDocker شوف [التثبيت](docs/ar/install.md). ولو مش عايز تثبّت حاجة، [اطلب حساب](https://instapay-gateway.nexora-portal.com/signup) من نكسورا.
+كلمة سر لوحة التحكم بتظهر في آخر سطر من `npm run setup`. للتشغيل على سيرفر بـDocker شوف [التثبيت](docs/ar/install.md). ولو مش عايز تثبّت حاجة، [كلّم نكسورا](https://nexora-portal.com/).
 
 ## الشرح
 
