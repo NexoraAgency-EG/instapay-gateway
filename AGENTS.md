@@ -29,7 +29,7 @@ This repository (**InstaPay Open Gateway** by **Nexora Agency**) is worked on by
    - All monetary amounts in Prisma (`amountPiasters`, `uniqueSuffixPiasters`, `payablePiasters`, `parsedAmountPiasters`) MUST remain **integer piasters** (`100` piasters = `1.00 EGP`). Use helpers in `src/lib/money.ts`.
 3. **Offline-Safe Next.js Build**:
    - Do **not** add `next/font/google` in `src/app/layout.tsx` unless offline/self-hosted fonts are used, because `next build` must succeed without internet access (and inside Docker).
-   - `next.config.ts` sets `output: process.env.NEXT_STANDALONE === "true" ? "standalone" : undefined` so `npm run start` works locally while `Dockerfile` builds standalone.
+   - `next.config.mjs` sets `output: process.env.NEXT_STANDALONE === "true" ? "standalone" : undefined` so `npm run start` works locally while `Dockerfile` builds standalone.
 4. **Windows Prisma Engine Lock Note**:
    - On Windows, if a running `next dev` / `next start` / `node` process holds `node_modules/.prisma/client/query_engine-windows.dll.node`, `npx prisma generate` may fail with `EPERM: operation not permitted, rename ...`. Stop running Node servers before running `npx prisma generate` or `npm run db:deploy`.
 5. **Per-Session vs. Global InstaPay Link**:
@@ -70,7 +70,7 @@ This repository (**InstaPay Open Gateway** by **Nexora Agency**) is worked on by
 | --- | --- | --- |
 | Database | `prisma/schema.prisma`, `prisma/seed.ts`, `src/lib/db.ts` | 11 models (`Merchant`, `User`, `GatewaySettings`, `ApiKey`, `PaymentSession`, `IncomingSmsLog`, `WebhookDelivery`, `Device`, `DevicePairing`, `BankBalance`, `PayButton`) |
 | Merchants & Modes | `src/lib/merchants.ts`, `src/lib/mode.ts`, `src/lib/api-auth.ts`, `src/app/api/{signup,platform}/**`, `src/app/{signup,platform}/**` | Accounts, approval, suspension, operator console, single/hosted mode |
-| Deployment | `Dockerfile`, `docker-compose.yml`, `docker-compose.hosted.yml`, `deploy/Caddyfile`, `scripts/*.mjs` | Self-host and hosted setups, database upgrade and backup |
+| Deployment | `Dockerfile`, `docker-compose.yml`, `docker-compose.hosted.yml`, `deploy/Caddyfile`, `scripts/*.mjs` | Self-host, hosted and managed Node.js hosting setups, database upgrade and backup |
 | Core Engine | `src/lib/sessions.ts`, `src/lib/money.ts`, `src/lib/qr.ts` | Session creation, unique piaster suffixing, expiry, QR generation, URL validation |
 | Verification | `src/lib/sms-parser.ts`, `src/lib/auto-approve.ts`, `src/lib/ocr.ts`, `src/lib/telegram.ts` | Auto-approval limits, Arabic/English bank SMS parser, OpenAI/Gemini Vision OCR adapter, Telegram Bot review alerts |
 | Automation | `src/lib/incoming-payments.ts`, `src/lib/balance.ts`, `src/lib/devices.ts`, `src/lib/jobs.ts`, `src/instrumentation.ts` | Trust rules and matching, balance proof, phone pairing/heartbeat/offline alert, one-minute jobs (expiry, webhook retries, offline check) |

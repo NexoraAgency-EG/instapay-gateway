@@ -4,8 +4,7 @@ import { NextResponse } from "next/server";
 import { route } from "@/lib/http";
 import { getMerchantId } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-
-const UPLOADS_DIR = path.join(process.cwd(), "data", "uploads");
+import { UPLOADS_DIR } from "@/lib/receipts";
 
 export const GET = route<{ params: Promise<{ filename: string }> }>(async (req, context) => {
   const merchantId = await getMerchantId(req);

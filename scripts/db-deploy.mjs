@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { PrismaClient } from "@prisma/client";
 
+process.env.TOKIO_WORKER_THREADS ||= "4";
 const FIRST_MIGRATION = "20261223000000_init";
 const prismaCli = createRequire(import.meta.url).resolve("prisma/build/index.js");
 const prisma = (...args) =>

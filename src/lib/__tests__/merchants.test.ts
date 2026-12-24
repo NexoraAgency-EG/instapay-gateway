@@ -1,10 +1,11 @@
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
+import { execFile, execSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { NextRequest } from "next/server";
 import { isPublicAddress, webhookUrlProblem } from "../outbound";
 import { telegramWebhookSecret } from "../secrets";
@@ -330,6 +331,27 @@ describe("many merchants on one gateway", () => {
       );
       const amounts = await Promise.all(orders.map(async (r) => (await r.json()).payableAmount));
       assert.equal(new Set(amounts).size, 20);
+    });
+
+    it("gives different amounts when two processes run on one database", async () => {
+      const { merchantId } = await shop("alpha");
+      const script = path.join(tmp, "orders.ts");
+      const module = JSON.stringify(path.join(repoRoot, "src/lib/sessions.ts").replace(/\\/g, "/"));
+      fs.writeFileSync(
+        script,
+        `import { createPaymentSession } from ${module};
+        (async () => {
+          for (let i = 0; i < 20; i++) {
+            await createPaymentSession({ merchantId: ${JSON.stringify(merchantId)}, amountEgp: 70, title: "Order" });
+          }
+        })().catch((err) => { console.error(err); process.exit(1); });`
+      );
+      const run = promisify(execFile);
+      const tsx = path.join(repoRoot, "node_modules/tsx/dist/cli.mjs");
+      await Promise.all([1, 2, 3].map(() => run(process.execPath, [tsx, script], { cwd: repoRoot })));
+      const orders = await prisma.paymentSession.findMany({ where: { merchantId, title: "Order" } });
+      assert.equal(orders.length, 60);
+      assert.equal(new Set(orders.map((o) => o.payablePiasters)).size, 60);
     });
 
     it("never asks for the same amount twice, even for prices with piasters", async () => {

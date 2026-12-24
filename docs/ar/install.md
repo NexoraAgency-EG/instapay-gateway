@@ -55,7 +55,35 @@ pay.example.com {
 
 شغّل `sudo systemctl reload caddy` وافتح `https://pay.example.com/dashboard`. لو بتستخدم Nginx، لازم يبعت `X-Forwarded-For`، لأن حدود الطلبات بتعتمد عليه.
 
-> الاستضافة المشتركة وVercel وNetlify مش هينفعوا. البوابة بتحفظ قاعدة بيانات في ملف وبتشتغل كل دقيقة في الخلفية، فمحتاجة سيرفر دايم.
+### استضافة Node.js جاهزة
+
+بعض باقات الاستضافة المشتركة بتشغّل تطبيقات Node.js من مستودع Git، ومنها باقات Web وCloud في Hostinger. مفيش سيرفر تديره، بس الموارد مشتركة مع باقي مواقعك.
+
+1. ضيف تطبيق Node.js من نسختك من المستودع واختار الدومين. اختار Next.js وNode.js 22 أو أحدث.
+2. خلي أمر البناء `npm run build:hosting`.
+3. ضيف الإعدادات دي كمتغيرات بيئة، وبعدها انشر:
+
+```ini
+APP_URL="https://pay.example.com"
+ADMIN_PASSWORD="a long password of your own"
+SESSION_SECRET="64 random letters and numbers"
+DATA_DIR="/home/USER/gateway-data"
+DATABASE_URL="file:/home/USER/gateway-data/gateway.db"
+```
+
+لازم `DATA_DIR` وقاعدة البيانات يكونوا بره فولدر المشروع، لأن كل نشر بيستبدله. لو جواه، البناء هيقف. البناء كمان بياخد نسخة احتياطية ويحدّث قاعدة البيانات، فالتحديث ضغطة واحدة على **Redeploy**.
+
+ضيف مهمة مجدولة كل دقيقتين. الاستضافة بتقفل التطبيق لو محدش بيزوره، وساعتها الإشعارات المتأخرة وتنبيهات الموبايل بتقف:
+
+```bash
+curl -fsS https://pay.example.com/api/health
+```
+
+البوابة بتحفظ نسخة احتياطية كل يوم في `DATA_DIR/backups` وتحتفظ بآخر 30. انقلها بره الاستضافة من وقت للتاني.
+
+استخدم عنوان واحد بس، وامسح سجل DNS بتاع نسخة `www` منه. الاستضافة بتشغّل نسخة منفصلة من التطبيق لكل عنوان، وكل مواقعك ليها حد عمليات مشترك.
+
+> Vercel وNetlify مش هينفعوا. البوابة بتحفظ قاعدة بيانات في ملف وبتشتغل كل دقيقة في الخلفية، فمحتاجة برنامج شغال على طول.
 
 ## الإعدادات
 
@@ -66,6 +94,7 @@ pay.example.com {
 | `SESSION_SECRET` | بيوقّع تسجيل الدخول. 32 حرف أو أكتر. لو غيّرته، الكل بيخرج |
 | `GATEWAY_MODE` | `single` لنشاط واحد، و`hosted` [لتجار كتير](operate.md) |
 | `DATABASE_URL` | مكان قاعدة البيانات. Docker بيحدده لوحده |
+| `DATA_DIR` | فولدر الإيصالات والنسخ الاحتياطية. الأصل هو `data` جوه المشروع |
 | `DEFAULT_MERCHANT_NAME` و`DEFAULT_IPA_ADDRESS` | قيم أول تشغيل بس، وبعدها من لوحة التحكم |
 | `ALLOW_PRIVATE_WEBHOOKS` | `true` لو متجرك على نفس الشبكة الداخلية |
 | `ANDROID_APP_URL` و`WOOCOMMERCE_PLUGIN_URL` | روابط تحميل بديلة. الأصل هو آخر إصدار على GitHub |

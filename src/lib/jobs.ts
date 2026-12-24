@@ -1,3 +1,4 @@
+import { backUpDaily } from "./backup";
 import { alertOfflineDevices } from "./devices";
 import { expireStaleSessions } from "./sessions";
 import { retryDueWebhooks } from "./webhooks";
@@ -5,7 +6,7 @@ import { retryDueWebhooks } from "./webhooks";
 const INTERVAL_MS = 60_000;
 
 export async function runJobs(): Promise<void> {
-  for (const job of [expireStaleSessions, retryDueWebhooks, alertOfflineDevices]) {
+  for (const job of [expireStaleSessions, retryDueWebhooks, alertOfflineDevices, backUpDaily]) {
     try {
       await job();
     } catch (err) {

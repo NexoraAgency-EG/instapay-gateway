@@ -4,7 +4,11 @@ For people changing the code. It explains the reasons that are not visible in th
 
 ## Shape
 
-One Next.js process with one SQLite file. Two things live in its memory: rate limits (`rate-limit.ts`) and per-key locks (`lock.ts`). Running two processes on one database would break both, so scale up, not out.
+One Next.js process with one SQLite file. Two things live in its memory: rate limits (`rate-limit.ts`) and per-key locks (`lock.ts`), so scale up, not out. Two processes can still overlap for a while: managed hosts start one per host name, and the old one lives on during an update. What concerns money holds then too. Amounts are chosen inside a transaction that writes first, status changes and webhook retries are conditional updates, and an `Idempotency-Key` is unique in the database. Only rate limits get looser.
+
+`DATA_DIR` moves receipts and backups out of the project. Managed hosts replace the project folder on every deployment, so `build-hosting.mjs` refuses to build while the data is inside it. The app itself makes a daily backup there and keeps 30 (`backup.ts`), because managed hosts do not deploy `scripts/`. The build script builds first, then backs up and migrates, so a failed build leaves the running version and its database alone. A migration must therefore still work with the previous version for the moment between the two.
+
+Shared hosts count threads against one limit for all sites of an account, often on machines with 64 processors. `db.ts` and the scripts therefore set `TOKIO_WORKER_THREADS` to 4: left alone, the Prisma engine starts one thread per processor and can take the other sites down with it. `next.config.mjs` is not TypeScript for the same reason: `next start` would load the compiler.
 
 | Part | Where |
 | --- | --- |
