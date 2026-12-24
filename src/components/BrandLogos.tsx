@@ -37,11 +37,11 @@ export function InstaPayLogo({
 export function NexoraLogo({
   variant = "light",
   className = "",
-  showText = true,
+  textClassName = "",
 }: {
   variant?: "light" | "dark";
   className?: string;
-  showText?: boolean;
+  textClassName?: string;
 }) {
   const iconSrc = variant === "dark" ? "/logos/nexora-light.png" : "/logos/nexora-dark.png";
   const textColor = variant === "dark" ? "text-white" : "text-ink";
@@ -53,11 +53,9 @@ export function NexoraLogo({
         alt="Nexora"
         className="h-7 w-auto object-contain"
       />
-      {showText && (
-        <span className={`font-latin text-sm font-extrabold tracking-[0.18em] ${textColor}`}>
-          NEXORA
-        </span>
-      )}
+      <span className={`font-latin text-sm font-extrabold tracking-[0.18em] ${textColor} ${textClassName}`}>
+        NEXORA
+      </span>
     </span>
   );
 }

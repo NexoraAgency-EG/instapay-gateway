@@ -5,6 +5,7 @@ import "@fontsource-variable/playfair-display";
 import "./globals.css";
 import { LangProvider } from "@/components/LangProvider";
 import { getLang } from "@/lib/lang-server";
+import { siteUrl } from "@/lib/site";
 
 export const viewport: Viewport = { themeColor: "#f5f7fb" };
 
@@ -16,10 +17,11 @@ export async function generateMetadata(): Promise<Metadata> {
     "Take InstaPay transfers straight into your own account and let the bank message confirm the order."
   );
   return {
-    metadataBase: new URL(process.env.APP_URL || "http://localhost:3000"),
+    metadataBase: new URL(siteUrl()),
     title: { default: title, template: `%s | ${title}` },
     description,
     openGraph: { title, description, type: "website" },
+    twitter: { card: "summary_large_image" },
   };
 }
 

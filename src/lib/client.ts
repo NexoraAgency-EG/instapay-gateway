@@ -1,5 +1,7 @@
 export { localize } from "./messages";
 
+export const whatsappShare = (link: string) => `https://wa.me/?text=${encodeURIComponent(link)}`;
+
 export type ApiResult<T> =
   | { ok: true; status: number; data: T }
   | { ok: false; status: number; error: string; code?: string };

@@ -13,7 +13,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
 } from "react";
-import { Check, Copy, Loader2, X } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, Loader2, X } from "lucide-react";
 import { useLang } from "./LangProvider";
 
 const VARIANTS = {
@@ -98,7 +98,7 @@ export function ButtonLink({
   rel?: string;
 }) {
   const classes = `${buttonClass({ variant, size })} ${className}`;
-  return /^https?:/.test(href) ? (
+  return /^(https?:|#)/.test(href) ? (
     <a href={href} className={classes} {...rest}>{children}</a>
   ) : (
     <Link href={href} className={classes} {...rest}>{children}</Link>
@@ -149,6 +149,10 @@ export function Field({
   const id = useId();
   const described = hint ? `${id}-hint` : undefined;
   const align = ltr ? "text-left rtl:text-right" : "";
+  const { t } = useLang();
+  const [shown, setShown] = useState(false);
+  const isPassword = input.type === "password";
+  const Icon = shown ? EyeOff : Eye;
   return (
     <div className={className}>
       <label htmlFor={id} className="mb-1.5 block text-sm font-bold text-ink">
@@ -157,13 +161,27 @@ export function Field({
       {children ? (
         children({ id, className: fieldClass, "aria-describedby": described })
       ) : (
-        <input
-          id={id}
-          dir={ltr ? "ltr" : undefined}
-          aria-describedby={described}
-          className={`${fieldClass} ${align}`}
-          {...input}
-        />
+        <div className="relative">
+          <input
+            id={id}
+            dir={ltr ? "ltr" : undefined}
+            aria-describedby={described}
+            className={`${fieldClass} ${align} ${isPassword ? "ltr:pr-12 rtl:pl-12" : ""}`}
+            {...input}
+            type={isPassword && shown ? "text" : input.type}
+          />
+          {isPassword && (
+            <button
+              type="button"
+              aria-pressed={shown}
+              aria-label={t(`إظهار ${label}`, `Show ${label}`)}
+              onClick={() => setShown(!shown)}
+              className="absolute inset-y-1 end-1 grid w-10 place-items-center rounded-full text-subtle hover:text-ink"
+            >
+              <Icon aria-hidden className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       )}
       {hint && (
         <p id={described} className="mt-1.5 text-[0.82rem] leading-relaxed text-subtle">
@@ -345,7 +363,7 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
     return () => clearTimeout(timer);
   }, [message, onDone]);
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-5 z-50 flex justify-center">
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center">
       {message && (
         <p className="rise rounded-full bg-ink px-6 py-3 text-sm font-bold text-white shadow-2xl">
           {message}

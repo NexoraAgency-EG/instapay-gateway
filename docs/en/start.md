@@ -15,6 +15,8 @@ It is the same code either way, with the same dashboard and API. To run it yours
 
 ## Your first ten minutes
 
+A new dashboard shows these steps and ticks them off as you go.
+
 1. Open the [dashboard](/dashboard) and go to **Settings**.
 2. Enter your business name and InstaPay address. Check every letter: customers transfer to it.
 3. If the InstaPay app gives you a link (it starts with `https://ipn.eg/`), add it. Customers get a button that opens the app on your account.

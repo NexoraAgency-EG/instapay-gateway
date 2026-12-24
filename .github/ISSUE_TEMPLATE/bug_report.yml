@@ -1,0 +1,43 @@
+name: مشكلة · Bug
+description: حاجة مش شغالة صح. Something does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        امسح الأسماء وأرقام الحسابات والمفاتيح قبل ما تبعت. Remove names, account numbers and keys first.
+  - type: textarea
+    id: what
+    attributes:
+      label: إيه اللي حصل، وكنت متوقع إيه؟ · What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: خطوات التكرار · Steps to reproduce
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: الجزء · Part
+      options:
+        - صفحة الدفع · Payment page
+        - لوحة التحكم · Dashboard
+        - تطبيق أندرويد · Android app
+        - ووكومرس · WooCommerce
+        - API / Webhooks
+        - التثبيت · Installation
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: الإصدار وطريقة التشغيل · Version and how you run it
+      placeholder: "2.0.0, Docker"
+  - type: textarea
+    id: logs
+    attributes:
+      label: رسائل الخطأ · Error output
+      render: text

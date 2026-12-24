@@ -91,7 +91,7 @@ Receipts are stored with a random name after their first bytes are checked, and 
 
 Change `prisma/schema.prisma` and add a folder under `prisma/migrations`. Never edit a released migration. `scripts/db-deploy.mjs` runs at every start. It also recognises databases made with `prisma db push` before there were migrations, and records the first migration as already applied.
 
-SQLite runs in WAL mode, so the dashboard can read while a payment is written. `db-backup.mjs` uses `VACUUM INTO`, which copies a live database consistently. Copying the file by hand does not.
+SQLite runs in WAL mode, so other processes can read while a payment is written. Each process uses one connection: SQLite has one writer at a time, and with several connections the waiting writers can hold every engine thread, so the one holding the lock cannot finish. In a test of 20 simultaneous requests that lost orders after a wait of 11 seconds; one connection answered in 43 ms. Inside `prisma.$transaction`, use only `tx`: the global client would wait for the connection the transaction holds. `db-backup.mjs` uses `VACUUM INTO`, which copies a live database consistently. Copying the file by hand does not.
 
 ## Checks before a commit
 

@@ -1,0 +1,14 @@
+name: اقتراح · Feature request
+description: حاجة ناقصاك. Something you need.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: عايز تعمل إيه ومش عارف؟ · What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: اقتراحك · Your idea
