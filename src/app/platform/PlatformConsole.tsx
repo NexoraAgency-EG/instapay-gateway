@@ -105,6 +105,7 @@ export function PlatformConsole() {
     ACTIVE: t("شغال", "Active"),
     SUSPENDED: t("موقوف", "Suspended"),
   };
+  const signupUrl = typeof window === "undefined" ? "" : `${window.location.origin}/signup`;
   const query = search.trim().toLowerCase();
   const shown = (merchants ?? [])
     .filter((m) => [m.name, m.email, m.phone, m.contactName].some((v) => v?.toLowerCase().includes(query)))
@@ -129,11 +130,33 @@ export function PlatformConsole() {
       </header>
 
       <main className="mt-8 space-y-4">
-        <h1 className="px-2 text-3xl">{t("التجار", "Merchants")}</h1>
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 px-2">
+          <h1 className="text-3xl">{t("التجار", "Merchants")}</h1>
+          {merchants && (
+            <dl className="flex flex-wrap gap-x-8 gap-y-2">
+              {[
+                [t("إجمالي المؤكد (جنيه)", "Total confirmed (EGP)"), money(merchants.reduce((sum, m) => sum + m.paidEgp, 0))],
+                [t("شغالين", "Active"), merchants.filter((m) => m.status === "ACTIVE").length],
+                [t("مستنيين موافقتك", "Waiting for approval"), merchants.filter((m) => m.status === "PENDING").length],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-sm text-muted">{label}</dt>
+                  <dd className="font-latin text-2xl font-extrabold tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
         {failed && <Notice tone="bad">{t("مقدرناش نحمّل التجار. حدّث الصفحة.", "Could not load merchants. Refresh the page.")}</Notice>}
 
         <Panel>
-          <h2 className="text-xl">{t("ضيف تاجر", "Add a merchant")}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl">{t("ضيف تاجر", "Add a merchant")}</h2>
+            <CopyButton text={signupUrl} label={t("نسخ رابط طلب حساب", "Copy sign-up link")} />
+          </div>
+          <p className="mt-1 text-sm text-muted">
+            {t("ضيفه بنفسك، أو ابعتله الرابط يسجّل وأنت توافق.", "Add them yourself, or send the link so they apply and you approve.")}
+          </p>
           <Form onSubmit={create} className="mt-5 grid items-end gap-4 md:grid-cols-[1fr_1fr_auto]">
             <Field required name="name" label={t("اسم النشاط", "Business name")} maxLength={100} />
             <Field ltr name="email" type="email" label={t("إيميل الدخول (سيبه فاضي لو أنت اللي هتديره)", "Login email (empty if you manage it)")} maxLength={200} />

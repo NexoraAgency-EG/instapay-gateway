@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { CheckCircle2, Clock, ExternalLink, ImagePlus, XCircle } from "lucide-react";
 import { InstaPayLogo, NexoraLogo } from "@/components/BrandLogos";
@@ -58,7 +58,9 @@ function CopyRow({ label, value, copy }: { label: string; value: string; copy: s
     <div className="flex items-center justify-between gap-3 rounded-field bg-soft py-2 pe-2 ps-4">
       <div className="min-w-0">
         <p className="text-xs font-bold text-subtle">{label}</p>
-        <p dir="ltr" className="break-all font-latin text-lg font-extrabold rtl:text-right">{value}</p>
+        <p dir="ltr" className="font-latin text-lg font-extrabold leading-snug [overflow-wrap:anywhere] rtl:text-right">
+          {value.split(/(?=@)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)}
+        </p>
       </div>
       <CopyButton text={value} label={copy} className="bg-white text-brand ring-1 ring-line hover:bg-brand-tint" />
     </div>
@@ -194,6 +196,18 @@ export default function CheckoutPage() {
                 title={t("الدفع اتأكد", "Payment confirmed")}
                 text={t(`${m.merchantName} استلم ${money(s.payableAmount)} جنيه.`, `${m.merchantName} received ${money(s.payableAmount)} EGP.`)}
               >
+                <dl className="mb-6 space-y-2 rounded-field bg-soft p-4 text-start text-sm">
+                  {[
+                    [t("الطلب", "Order"), s.title],
+                    [t("رقم الأوردر", "Order number"), s.orderRef],
+                    [t("رقم العملية", "Reference number"), s.transactionRef],
+                  ].filter(([, value]) => value).map(([label, value]) => (
+                    <div key={label} className="flex justify-between gap-4">
+                      <dt className="shrink-0 text-muted">{label}</dt>
+                      <dd className="font-bold [overflow-wrap:anywhere]"><bdi>{value}</bdi></dd>
+                    </div>
+                  ))}
+                </dl>
                 {s.successUrl && <ButtonLink href={s.successUrl} className="w-full">{t("ارجع للمتجر", "Return to the store")}</ButtonLink>}
               </Result>
             )}
@@ -271,7 +285,10 @@ export default function CheckoutPage() {
                         <ExternalLink aria-hidden className="h-4 w-4" />
                       </ButtonLink>
                     )}
-                    <div className="mt-4 space-y-2.5">
+                    <p className="mt-6 text-sm text-muted">
+                      {t("في تطبيق InstaPay، ابعت لعنوان InstaPay والصق البيانات دي:", "In the InstaPay app, send to an InstaPay address and paste these:")}
+                    </p>
+                    <div className="mt-2 space-y-2.5">
                       <CopyRow label={t("المبلغ", "Amount")} value={s.payableAmount.toFixed(2)} copy={t("نسخ", "Copy")} />
                       <CopyRow label={t("عنوان InstaPay", "InstaPay address")} value={m.ipaAddress} copy={t("نسخ", "Copy")} />
                     </div>

@@ -102,6 +102,12 @@ export async function getActiveSettings(merchantId: string) {
   return merchant?.status === "ACTIVE" ? getSettings(merchantId) : null;
 }
 
+export async function merchantNameForPayment(sessionId: string): Promise<string | null> {
+  const session = await prisma.paymentSession.findUnique({ where: { id: sessionId }, select: { merchantId: true } });
+  const settings = session && (await getActiveSettings(session.merchantId));
+  return settings ? settings.merchantName : null;
+}
+
 export async function notifyMerchant(merchantId: string, message: string): Promise<void> {
   const settings = await getSettings(merchantId);
   if (!settings.telegramBotToken || !settings.telegramChatId) return;

@@ -5,14 +5,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LogOut, Plus } from "lucide-react";
 import { NexoraLogo } from "@/components/BrandLogos";
 import { LangSwitch, useLang } from "@/components/LangProvider";
-import { Button, CopyButton, Field, Form, Modal, Notice, Toast, useConfirm } from "@/components/ui";
-import { api, localize } from "@/lib/client";
+import { Button, ButtonLink, CopyButton, Field, Form, Modal, Notice, Toast, useConfirm } from "@/components/ui";
+import { api, localize, whatsappShare } from "@/lib/client";
 import { ConnectTab } from "./ConnectTab";
 import { DevelopersTab } from "./DevelopersTab";
 import { LoginForm } from "./LoginForm";
 import { MessagesTab } from "./MessagesTab";
 import { PaymentsTab } from "./PaymentsTab";
 import { SettingsTab } from "./SettingsTab";
+import { SetupSteps } from "./SetupSteps";
 import type { Overview, TabProps } from "./types";
 
 const REFRESH_MS = 15_000;
@@ -30,6 +31,7 @@ export function Dashboard({ hosted }: { hosted: boolean }) {
   const [created, setCreated] = useState<{ checkoutUrl: string; payableAmount: number } | null>(null);
   const { ask, dialog } = useConfirm();
   const request = useRef(0);
+  const tabs = useRef<HTMLElement>(null);
   const clearToast = useCallback(() => setToast(null), []);
 
   const reload = useCallback(async () => {
@@ -59,6 +61,15 @@ export function Dashboard({ hosted }: { hosted: boolean }) {
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, []);
+
+  const ready = data !== null;
+  useEffect(() => {
+    const nav = tabs.current;
+    const active = nav?.querySelector("[aria-current]")?.getBoundingClientRect();
+    if (!nav || !active) return;
+    const frame = nav.getBoundingClientRect();
+    nav.scrollBy({ left: active.left + active.width / 2 - frame.left - frame.width / 2 });
+  }, [tab, ready]);
 
   const send: TabProps["send"] = useCallback(
     async <T,>(path: string, method: string, body?: unknown) => {
@@ -94,6 +105,12 @@ export function Dashboard({ hosted }: { hosted: boolean }) {
     settings: t("الإعدادات", "Settings"),
   };
 
+  const startLink = () => {
+    if (settings.ipaAddress) return setCreating(true);
+    window.location.hash = "settings";
+    setToast(t("اكتب عنوان InstaPay بتاعك الأول.", "Add your InstaPay address first."));
+  };
+
   const createLink = async (form: FormData) => {
     const result = await send<{ checkoutUrl: string; payableAmount: number }>("/api/admin/sessions", "POST", {
       title: form.get("title"),
@@ -126,7 +143,7 @@ export function Dashboard({ hosted }: { hosted: boolean }) {
       )}
 
       <header className="sticky top-3 z-40 mt-3 flex items-center gap-1 rounded-full bg-white/90 p-2 ps-5 shadow-panel ring-1 ring-ink/5 backdrop-blur-md">
-        <Link href="/" className="me-auto flex" aria-label={t("الرئيسية", "Home")}><NexoraLogo /></Link>
+        <Link href="/" className="me-auto flex" aria-label={t("الرئيسية", "Home")}><NexoraLogo textClassName="max-sm:hidden" /></Link>
         <Link href="/docs" className="hidden rounded-full px-3 py-2 text-sm font-bold text-muted hover:bg-soft sm:block">{t("الشرح", "Docs")}</Link>
         <LangSwitch />
         <button
@@ -142,7 +159,7 @@ export function Dashboard({ hosted }: { hosted: boolean }) {
         >
           <LogOut aria-hidden className="h-4 w-4" />
         </button>
-        <Button size="sm" onClick={() => setCreating(true)}>
+        <Button size="sm" onClick={startLink}>
           <Plus aria-hidden className="h-4 w-4" />
           {t("رابط دفع", "Payment link")}
         </Button>
@@ -168,7 +185,10 @@ export function Dashboard({ hosted }: { hosted: boolean }) {
           </dl>
         </div>
 
-        {!settings.ipaAddress && (
+        {(!settings.ipaAddress || stats.paidCount === 0) && tab === "payments" && (
+          <SetupSteps data={data} onCreateLink={startLink} />
+        )}
+        {!settings.ipaAddress && !["payments", "settings"].includes(tab) && (
           <Notice tone="warn">
             {t("ضيف عنوان InstaPay بتاعك الأول عشان العملاء يعرفوا يحوّلوا فين. ", "Add your InstaPay address first so customers know where to pay. ")}
             <a href="#settings" className="underline">{t("افتح الإعدادات", "Open settings")}</a>
@@ -187,7 +207,7 @@ export function Dashboard({ hosted }: { hosted: boolean }) {
           </Notice>
         )}
 
-        <nav aria-label={t("أقسام لوحة التحكم", "Dashboard sections")} className="flex gap-1 overflow-x-auto [scrollbar-width:none] border-b border-line">
+        <nav ref={tabs} aria-label={t("أقسام لوحة التحكم", "Dashboard sections")} className="flex gap-1 overflow-x-auto [scrollbar-width:none] border-b border-line">
           {TABS.map((id) => (
             <a
               key={id}
@@ -208,6 +228,10 @@ export function Dashboard({ hosted }: { hosted: boolean }) {
         {tab === "developers" && <DevelopersTab {...props} />}
         {tab === "settings" && <SettingsTab {...props} />}
       </main>
+      <footer className="mt-8 flex flex-wrap gap-x-6 gap-y-2 px-2 text-sm text-subtle">
+        <Link href="/docs" className="hover:text-ink hover:underline">{t("الشرح", "Docs")}</Link>
+        <Link href="/docs/troubleshooting" className="hover:text-ink hover:underline">{t("حل المشاكل", "Troubleshooting")}</Link>
+      </footer>
 
       {creating && (
         <Modal title={t("رابط دفع جديد", "New payment link")} onClose={() => setCreating(false)}>
@@ -227,6 +251,9 @@ export function Dashboard({ hosted }: { hosted: boolean }) {
           </p>
           <code dir="ltr" className="my-4 block select-all break-all rounded-field bg-soft p-4 text-left font-mono text-sm">{created.checkoutUrl}</code>
           <CopyButton text={created.checkoutUrl} label={t("نسخ الرابط", "Copy link")} className="bg-cta w-full !min-h-12 text-white" />
+          <ButtonLink href={whatsappShare(created.checkoutUrl)} variant="secondary" className="mt-3 w-full" target="_blank" rel="noopener noreferrer">
+            {t("ابعته على واتساب", "Send on WhatsApp")}
+          </ButtonLink>
         </Modal>
       )}
       {dialog}

@@ -85,5 +85,6 @@ This repository (**InstaPay Open Gateway** by **Nexora Agency**) is worked on by
 | Request Protection | `src/middleware.ts`, `src/lib/{http,rate-limit,lock,session-input,receipts}.ts` | Security headers, cross-site refusal, limits, error format, input checks, one-at-a-time work |
 | UI | `src/app/**/page.tsx`, `src/app/dashboard/*Tab.tsx`, `src/components/{ui,Shell,LangProvider,BrandLogos}.tsx`, `src/lib/{lang,client}.ts` | Landing, checkout, dashboard, operator console, shared parts, two languages |
 | Documentation | `docs/**`, `src/app/docs/**`, `src/lib/{docs,openapi}.ts`, `src/app/openapi.json/route.ts` | User guide, API reference, OpenAPI file, internal design |
+| Repository | `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `.github/{ISSUE_TEMPLATE,pull_request_template.md}` | How others report and contribute |
 | CI | `.github/workflows/ci.yml` | Tests, build, both Docker setups, Android app, plugin syntax |
 | Tests | `src/lib/__tests__/*.test.ts` | Unit and route tests via `tsx --test` (`npm test`) |

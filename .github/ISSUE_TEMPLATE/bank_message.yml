@@ -1,0 +1,35 @@
+name: رسالة بنك متعرفتش · Bank message not recognised
+description: رسالة إيداع InstaPay البوابة مفهمتهاش. An InstaPay deposit message the gateway did not read.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **غيّر الأسماء وأرقام الحسابات والمراجع بأي حروف وأرقام من نفس الطول.** ده بيتنشر للكل.
+
+        **Replace names, account numbers and references with others of the same length.** This is public.
+  - type: input
+    id: bank
+    attributes:
+      label: البنك واسم المرسل · Bank and sender name
+      placeholder: CIB, CIB-EG
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: النوع · Type
+      options: [SMS, إشعار تطبيق البنك · Bank app notification]
+    validations:
+      required: true
+  - type: textarea
+    id: incoming
+    attributes:
+      label: رسالة تحويل وصلك · Message for money received
+    validations:
+      required: true
+  - type: textarea
+    id: outgoing
+    attributes:
+      label: رسالة تحويل خرج منك · Message for money sent
+      description: عشان البوابة متخلطش بينهم. So the gateway does not confuse the two.

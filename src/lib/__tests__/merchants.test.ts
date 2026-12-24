@@ -354,6 +354,35 @@ describe("many merchants on one gateway", () => {
       assert.equal(new Set(orders.map((o) => o.payablePiasters)).size, 60);
     });
 
+    it("keeps answering when many orders arrive at the same moment", async () => {
+      const a = await shop("alpha");
+      for (let round = 0; round < 3; round++) {
+        await prisma.apiKey.updateMany({ data: { lastUsedAt: null } });
+        const orders = await Promise.all(
+          Array.from({ length: 30 }, (_, i) => create(a.key, { amount: 200 + round * 200, title: `Order ${i}` }))
+        );
+        assert.deepEqual([...new Set(orders.map((r) => r.status))], [201]);
+      }
+    });
+
+    it("waits for a slow disk instead of losing the order", async () => {
+      const a = await shop("alpha");
+      const { PrismaClient } = await import("@prisma/client");
+      const other = new PrismaClient();
+      let locked = () => {};
+      const ready = new Promise<void>((resolve) => (locked = resolve));
+      const slow = other.$transaction(async (tx) => {
+        await tx.$executeRaw`UPDATE "Merchant" SET "id" = "id"`;
+        locked();
+        await new Promise((resolve) => setTimeout(resolve, 6500));
+      }, { timeout: 15_000 });
+      await ready;
+      const res = await create(a.key, { amount: 80, title: "Patient" });
+      await slow;
+      await other.$disconnect();
+      assert.equal(res.status, 201);
+    });
+
     it("never asks for the same amount twice, even for prices with piasters", async () => {
       const a = await shop("alpha");
       const prices = [90, 90.5, 90.5, 90.25, 90.99, 90, 90.5];
@@ -541,6 +570,15 @@ describe("many merchants on one gateway", () => {
       assert.deepEqual(await check(), [401, 403, 401, 404, 404, 403]);
       await set("approve");
       assert.deepEqual(await check(), [200, 200, 200, 200, 200, 200]);
+    });
+
+    it("names the seller in a payment link's title only while the account is active", async () => {
+      const m = await merchants.createMerchant({ name: "Lotus", status: "ACTIVE", ipaAddress: "lotus@instapay" });
+      const order = await sessions.createPaymentSession({ merchantId: m.id, title: "Lamp", amountEgp: 100 });
+      assert.equal(await merchants.merchantNameForPayment(order.id), "Lotus");
+      assert.equal(await merchants.merchantNameForPayment("cs_missing"), null);
+      await prisma.merchant.update({ where: { id: m.id }, data: { status: "SUSPENDED" } });
+      assert.equal(await merchants.merchantNameForPayment(order.id), null);
     });
 
     it("lets the operator work in the merchant they opened, and in no other", async () => {

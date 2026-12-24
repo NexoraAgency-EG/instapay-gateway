@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { InstaPayLogo } from "@/components/BrandLogos";
 import { CenteredPage } from "@/components/Shell";
 import { prisma } from "@/lib/db";
@@ -7,12 +9,28 @@ import { formatEgp } from "@/lib/money";
 import { getLang } from "@/lib/lang-server";
 import { BuyForm } from "./BuyForm";
 
-export default async function BuyPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const { lang } = await getLang();
+type Props = { params: Promise<{ id: string }> };
+
+const findButton = cache(async (id: string) => {
   const button = await prisma.payButton.findUnique({ where: { id } });
   const settings = button?.isActive ? await getActiveSettings(button.merchantId) : null;
-  if (!button || !settings) notFound();
+  return button && settings ? { button, settings } : null;
+});
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { lang } = await getLang();
+  const found = await findButton((await params).id);
+  if (!found) return {};
+  const title = `${found.button.title} | ${found.settings.merchantName}`;
+  const description = formatEgp(found.button.amountPiasters, lang);
+  return { title: { absolute: title }, description, openGraph: { title, description }, robots: { index: false } };
+}
+
+export default async function BuyPage({ params }: Props) {
+  const { lang } = await getLang();
+  const found = await findButton((await params).id);
+  if (!found) notFound();
+  const { button, settings } = found;
   return (
     <CenteredPage>
       <InstaPayLogo />

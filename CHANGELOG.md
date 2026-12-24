@@ -4,6 +4,33 @@ Every change made to this repository is documented here in detail so multiple ag
 
 ---
 
+## [2026-12-24] — Page Polish, Simultaneous Orders and Repository Files (branch `feat/polish-and-repo`)
+**Summary**: New merchants are guided through setup, several page problems on phones are fixed, orders that arrive together no longer fail, and the repository has its contribution files.
+
+### Behaviour Changes
+- **Fixed**: when many requests arrived at the same moment, database writes could block each other for seconds and some orders were answered with an error. Each process now uses one SQLite connection and waits up to 20 seconds (`src/lib/db.ts`). A `DATABASE_URL` that already has `?` options is left as it is.
+- The payments tab shows setup steps until the first payment is confirmed. **Payment link** opens Settings while no InstaPay address is set.
+- A new payment link can be sent on WhatsApp. The operator console shows totals and copies the sign-up link.
+- Payment page: says what to do in the InstaPay app, shows order details after payment, and has the seller's name in the browser title and link preview. The name is not shown for a suspended merchant.
+- Passwords and secrets can be shown while typing.
+- **Fixed** on phones: the language button touched the logo, the InstaPay address broke in the middle of a word, the open section was out of view, and messages covered the save button.
+- Added a share image, `/robots.txt` and `/sitemap.xml`. Payment pages and dashboards ask not to be indexed.
+
+### Repository
+- Added contributing guide, code of conduct, issue forms (one for unread bank messages) and a pull request template. README has the live address and new screenshots.
+
+### Files
+- Added: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `.github/{ISSUE_TEMPLATE/*,pull_request_template.md}`, `docs/images/{pay,dashboard}.png`, `src/app/{robots,sitemap}.ts`, `src/app/opengraph-image.png`, `src/app/pay/[id]/layout.tsx`, `src/app/dashboard/SetupSteps.tsx`, `src/lib/site.ts`
+- Modified: `src/lib/{db,merchants,client}.ts`, `src/lib/__tests__/merchants.test.ts`, `src/components/{ui,BrandLogos}.tsx`, `src/app/layout.tsx`, `src/app/{pay,buy}/[id]/page.tsx`, `src/app/dashboard/{page,Dashboard,PaymentsTab}.tsx`, `src/app/platform/{page,PlatformConsole}.tsx`, `README.md`, `SECURITY.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/{ar,en}/start.md`
+- No schema, API or required environment changes.
+
+### Verification
+- `npm test`: 99/99 passing. `npx tsc --noEmit`: 0 errors. `npm run build`: passed.
+- Load check, 20 simultaneous requests: 18 errors and 11 seconds at worst before; none and 43 ms after.
+- Pages opened in a browser with made-up data: dashboard, operator console, payment page in every state, button page, docs, at 375 and 1280 px.
+
+---
+
 ## [2026-12-24] — Managed Node.js Hosting (branch `feat/managed-node-hosting`)
 **Summary**: The gateway can run on shared hosting that supports Node.js, such as Hostinger's web and cloud plans.
 

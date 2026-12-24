@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: ثغرة أمنية · Security vulnerability
+    url: https://github.com/NexoraAgency-EG/instapay-gateway/security/advisories/new
+    about: بلّغ عنها في السر. Report it privately, not in a public issue.
+  - name: حساب أو ترخيص تجاري · Account or commercial licence
+    url: https://nexora-portal.com/
+    about: كلّم نكسورا. Contact Nexora.

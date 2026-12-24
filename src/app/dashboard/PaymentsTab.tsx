@@ -84,7 +84,7 @@ export function PaymentsTab({ data, send, ask, notify, reload, filter, setFilter
             type="search"
             defaultValue={filter.q}
             aria-label={t("بحث في المدفوعات", "Search payments")}
-            placeholder={t("رقم الأوردر أو العميل", "Order, customer or reference")}
+            placeholder={t("أوردر أو عميل أو رقم عملية", "Order, customer or reference")}
             onChange={(e) => e.target.value === "" && filter.q && setFilter({ ...filter, q: "" })}
             className={`${fieldClass} sm:w-72`}
           />

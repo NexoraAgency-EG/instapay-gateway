@@ -10,6 +10,10 @@
   <p>Take InstaPay transfers straight into your own account and let the bank message confirm the order.</p>
 
   <p>
+    <a href="https://github.com/NexoraAgency-EG/instapay-gateway/actions/workflows/ci.yml"><img src="https://github.com/NexoraAgency-EG/instapay-gateway/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
+  </p>
+  <p>
+    <a href="https://instapay-gateway.nexora-portal.com"><b>الموقع · Live</b></a> ·
     <a href="docs/ar/start.md"><b>الشرح بالعربي</b></a> ·
     <a href="docs/en/start.md"><b>English docs</b></a> ·
     <a href="docs/en/api.md">API</a> ·
@@ -19,6 +23,10 @@
 </div>
 
 ![صفحة البداية](docs/images/home.png)
+
+| صفحة الدفع · Payment page | لوحة التحكم · Dashboard |
+| --- | --- |
+| <img src="docs/images/pay.png" alt="صفحة الدفع" width="260" /> | <img src="docs/images/dashboard.png" alt="لوحة التحكم" width="560" /> |
 
 ## الفكرة
 
@@ -41,7 +49,7 @@ npm run setup
 npm run dev
 ```
 
-كلمة سر لوحة التحكم بتظهر في آخر سطر من `npm run setup`. للتشغيل على سيرفر بـDocker شوف [التثبيت](docs/ar/install.md). ولو مش عايز تثبّت حاجة، [كلّم نكسورا](https://nexora-portal.com/) وخد حساب جاهز.
+كلمة سر لوحة التحكم بتظهر في آخر سطر من `npm run setup`. للتشغيل على سيرفر بـDocker شوف [التثبيت](docs/ar/install.md). ولو مش عايز تثبّت حاجة، [اطلب حساب](https://instapay-gateway.nexora-portal.com/signup) من نكسورا.
 
 ## الشرح
 
@@ -58,7 +66,7 @@ npm run dev
 | [الأمان والبيانات](docs/ar/security.md) | [Security and data](docs/en/security.md) |
 | [حل المشاكل](docs/ar/troubleshooting.md) | [Troubleshooting](docs/en/troubleshooting.md) |
 
-The gateway serves the same pages at `/docs`, with your own address in the examples. If you change the code, read [how it works](docs/ARCHITECTURE.md) and [AGENTS.md](AGENTS.md).
+The gateway serves the same pages at `/docs`, with your own address in the examples. If you change the code, read [Contributing](CONTRIBUTING.md), [how it works](docs/ARCHITECTURE.md) and [AGENTS.md](AGENTS.md).
 
 ## How it works
 
