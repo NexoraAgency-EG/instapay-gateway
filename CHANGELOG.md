@@ -4,6 +4,31 @@ Every change made to this repository is documented here in detail so multiple ag
 
 ---
 
+## [2026-12-24] — Managed Node.js Hosting (branch `feat/managed-node-hosting`)
+**Summary**: The gateway can run on shared hosting that supports Node.js, such as Hostinger's web and cloud plans.
+
+### Behaviour Changes
+- `npm run build:hosting` builds, backs up and upgrades the database. It refuses to run while the data is inside the project folder, which every deployment replaces.
+- The Prisma engine starts at most 4 threads (`TOKIO_WORKER_THREADS`), and `next.config` is no longer TypeScript. Both used one thread per processor, which reached the process limit of a shared host with 64 processors.
+- `npm run db:backup -- --keep=30` deletes older backups. With `DATA_DIR` set, the gateway also makes one a day by itself and keeps 30.
+- **Fixed**: two processes on one database could give two orders the same amount. Amounts are now chosen inside a write transaction. Hostinger runs one process per host name.
+
+### Env
+- New, optional: `DATA_DIR` (receipts and backups, default `data/`), `NEXT_BUILD_CPUS`. No schema or API changes.
+
+### Files
+- Added: `scripts/build-hosting.mjs`, `src/lib/backup.ts`, `src/lib/__tests__/hosting.test.ts`
+- Renamed: `next.config.ts` to `next.config.mjs`
+- Modified: `scripts/{db-backup,db-deploy}.mjs`, `src/lib/{db,receipts,jobs,sessions}.ts`, `src/lib/__tests__/merchants.test.ts`, `src/app/api/admin/receipts/[filename]/route.ts`, `package.json`, `.env.example`, `docs/{ar,en}/install.md`, `docs/ARCHITECTURE.md`, `AGENTS.md`
+
+### Verification
+- `npm test`: 96/96 passing. `npx tsc --noEmit`: 0 errors. `npm run build:hosting`: passed from a clean copy.
+- Ran on a Hostinger shared plan from a temporary folder, since removed: migration, login, pages, 60 requests, backup and restart. 16 threads and about 180 MB.
+- Deployed at `instapay-gateway.nexora-portal.com` through Hostinger's build, then updated over SSH: pages, health and the daily backup checked. 13 threads.
+- The two-process test failed on the old code (59 different amounts for 60 orders) and passes now.
+
+---
+
 ## [2026-12-23] — Arabic Telegram Bot and Test Message (branch `feat/arabic-telegram-bot`)
 **Summary**: The bot writes in Arabic, and the dashboard can send a test message.
 

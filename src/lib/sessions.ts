@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { egpToPiasters, pickUniqueSuffix } from "./money";
 import { dispatchSessionWebhook, queueSessionWebhook } from "./webhooks";
@@ -50,12 +51,22 @@ export function normalizeReturnUrl(raw?: string | null): string | null {
 }
 
 export function createPaymentSession(input: CreateSessionInput) {
-  return withLock(`amounts:${input.merchantId}`, () => createWithUniqueAmount(input));
+  return withLock(`amounts:${input.merchantId}`, async () => {
+    const settings = await getSettings(input.merchantId);
+    return prisma.$transaction(async (tx) => {
+      // Writing first makes any other process wait here, so two orders never read the same free amounts.
+      await tx.$executeRaw`UPDATE "Merchant" SET "id" = "id" WHERE "id" = ${input.merchantId}`;
+      return createWithUniqueAmount(tx, settings, input);
+    });
+  });
 }
 
-async function createWithUniqueAmount(input: CreateSessionInput) {
+async function createWithUniqueAmount(
+  tx: Prisma.TransactionClient,
+  settings: Awaited<ReturnType<typeof getSettings>>,
+  input: CreateSessionInput
+) {
   const { merchantId } = input;
-  const settings = await getSettings(merchantId);
   if (!settings.ipaAddress) {
     throw badRequest("Set your InstaPay address in Gateway Settings before creating payments");
   }
@@ -67,7 +78,7 @@ async function createWithUniqueAmount(input: CreateSessionInput) {
   let uniqueSuffixPiasters = 0;
   if (settings.enableUniqueCents) {
     const now = new Date();
-    const recent = await prisma.paymentSession.findMany({
+    const recent = await tx.paymentSession.findMany({
       where: {
         merchantId,
         payablePiasters: { gt: amountPiasters, lte: amountPiasters + 99 },
@@ -92,7 +103,7 @@ async function createWithUniqueAmount(input: CreateSessionInput) {
   const expiresAt = new Date(Date.now() + expiryMins * 60 * 1000);
   const id = `${input.isPaymentLink ? "pl_" : "cs_"}${crypto.randomBytes(9).toString("hex")}`;
 
-  return prisma.paymentSession.create({
+  return tx.paymentSession.create({
     data: {
       id,
       merchantId,

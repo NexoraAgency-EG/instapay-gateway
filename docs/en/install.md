@@ -55,7 +55,35 @@ pay.example.com {
 
 Run `sudo systemctl reload caddy` and open `https://pay.example.com/dashboard`. If you use Nginx instead, make it send `X-Forwarded-For`, because rate limits depend on it.
 
-> Shared hosting, Vercel and Netlify do not work. The gateway keeps its database in a file and does background work every minute, so it needs a permanent server.
+### Managed Node.js hosting
+
+Some shared hosting plans run Node.js apps from a Git repository, Hostinger's web and cloud plans among them. No server to look after, but its limits are shared with your other sites.
+
+1. Add a Node.js web app from your copy of this repository and choose its domain. Pick Next.js and Node.js 22 or newer.
+2. Set the build command to `npm run build:hosting`.
+3. Add the settings below as environment variables, then deploy:
+
+```ini
+APP_URL="https://pay.example.com"
+ADMIN_PASSWORD="a long password of your own"
+SESSION_SECRET="64 random letters and numbers"
+DATA_DIR="/home/USER/gateway-data"
+DATABASE_URL="file:/home/USER/gateway-data/gateway.db"
+```
+
+`DATA_DIR` and the database must be outside the project folder, because every deployment replaces it. The build stops if they are inside. It also makes a backup and upgrades the database, so an update is one press on **Redeploy**.
+
+Add a cron job that runs every two minutes. Hosts stop an app that nobody is visiting, and then late webhooks and phone alerts stop too:
+
+```bash
+curl -fsS https://pay.example.com/api/health
+```
+
+A daily backup is written to `DATA_DIR/backups`, and the last 30 are kept. Copy them off the host now and then.
+
+Use one address only, and remove the DNS record of its `www` version. The host runs a separate copy of the app for every address, and all your sites share one process limit.
+
+> Vercel and Netlify do not work. The gateway keeps its database in a file and does background work every minute, so it needs a process that stays running.
 
 ## Settings
 
@@ -66,6 +94,7 @@ Run `sudo systemctl reload caddy` and open `https://pay.example.com/dashboard`. 
 | `SESSION_SECRET` | Signs logins. 32 characters or more. Changing it signs everyone out |
 | `GATEWAY_MODE` | `single` for one business, `hosted` for [many merchants](operate.md) |
 | `DATABASE_URL` | Where the database is. Docker sets it for you |
+| `DATA_DIR` | Folder for receipts and backups. The default is `data` in the project |
 | `DEFAULT_MERCHANT_NAME` and `DEFAULT_IPA_ADDRESS` | Used on the first start only, then changed in the dashboard |
 | `ALLOW_PRIVATE_WEBHOOKS` | `true` if your store is on the same private network |
 | `ANDROID_APP_URL` and `WOOCOMMERCE_PLUGIN_URL` | Other download links. The latest GitHub release is used by default |

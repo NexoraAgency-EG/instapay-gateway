@@ -3,7 +3,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { badRequest } from "./http";
 
-const UPLOADS_DIR = path.join(process.cwd(), "data", "uploads");
+export const UPLOADS_DIR = path.join(
+  process.env.DATA_DIR || path.join(process.cwd(), "data"),
+  "uploads"
+);
 const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
 const EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" } as const;
 
